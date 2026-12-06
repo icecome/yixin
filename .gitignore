@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.env
+.env.local
+*.log
+.DS_Store
+.vitest
+# e2e / 脚手架过程产生的临时目录
+.e2e-tmp-*

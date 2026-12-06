@@ -1,0 +1,36 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--paper-edge);
+}
+
+.title {
+  margin: 0;
+  font-size: calc(var(--space-3) - 2px);
+  color: var(--ink-300);
+  letter-spacing: 0.06em;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  appearance: none;
+  border: 1px solid var(--paper-edge);
+  background: var(--paper-1);
+  color: var(--ink-700);
+  font: inherit;
+  font-size: calc(var(--space-3) - 2px);
+  padding: var(--space-1) var(--space-3);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--ink-300);
+}

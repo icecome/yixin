@@ -1,0 +1,39 @@
+{
+  "name": "chisu-web",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "pnpm@10.6.2",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"pnpm --filter @chisu/api start:dev\" \"pnpm --filter @chisu/web dev\"",
+    "build": "pnpm --filter @chisu/shared-types build && pnpm --filter @chisu/api build && pnpm --filter @chisu/web build",
+    "test": "pnpm --filter @chisu/api test && pnpm --filter @chisu/web test",
+    "test:web": "pnpm --filter @chisu/web test",
+    "e2e": "node tests/e2e/run-e2e.mjs",
+    "e2e:setup": "cross-env DATABASE_URL=file:./e2e.db pnpm --filter @chisu/api e2e:setup",
+    "db:generate": "pnpm --filter @chisu/api prisma:generate",
+    "db:migrate": "pnpm --filter @chisu/api prisma:migrate",
+    "db:reset": "pnpm --filter @chisu/api db:reset"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "concurrently": "^9.2.5",
+    "cross-env": "^7.0.3",
+    "prettier": "^3.10.2",
+    "eslint": "^8.57.1",
+    "@typescript-eslint/parser": "^7.18.0",
+    "@typescript-eslint/eslint-plugin": "^7.18.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@nestjs/core",
+      "@prisma/client",
+      "@prisma/engines",
+      "@swc/core",
+      "esbuild",
+      "prisma"
+    ]
+  }
+}

@@ -1,0 +1,202 @@
+// apps/api/prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite" // 迁移到 PG：改为 "postgresql" + url = env("DATABASE_URL")
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── 用户（F-01 账号 + F-02 身份配置） ─────────────────────────
+model User {
+  id          String   @id // ULID / 固定种子 id（u_alice）
+  handle      String   @unique
+  displayName String   @map("display_name")
+  city        String? // ETA 距离判定用
+  country     String? // ETA 距离判定用（ISO 3166-1 alpha-2）
+  timezone    String   @default("Asia/Shanghai") // IANA
+  isSystem    Boolean  @default(false) @map("is_system")
+  status      String   @default("ACTIVE") // ACTIVE | DISABLED
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // ── F-01 账号凭据 ──
+  email        String?   @unique // 归一为小写；系统笔友可为空
+  passwordHash String?   @map("password_hash") // bcrypt；系统笔友为空
+  lastLoginAt  DateTime? @map("last_login_at")
+
+  // ── F-01 合规留痕 ──
+  termsAcceptedAt DateTime? @map("terms_accepted_at")
+  termsVersion    String?   @map("terms_version")
+
+  // ── F-02 身份配置 ──
+  avatarKey    String? @map("avatar_key") // 插画头像预设 key（拒照片）
+  interests    String  @default("[]") // JSON 文本数组
+  writingStyle String? @map("writing_style")
+
+  sentLetters     Letter[]       @relation("SentLetters")
+  receivedLetters Letter[]       @relation("ReceivedLetters")
+  receipts        ReadReceipt[]
+  events          LetterEvent[]
+  refreshTokens   RefreshToken[]
+
+  @@map("users")
+}
+
+// ───────────────────────── 刷新令牌（F-01：轮换 + 可撤销） ─────────────────────────
+model RefreshToken {
+  id                String    @id
+  userId            String    @map("user_id")
+  tokenHash         String    @unique @map("token_hash") // sha256，绝不存明文
+  expiresAt         DateTime  @map("expires_at")
+  revokedAt         DateTime? @map("revoked_at")
+  replacedByTokenId String?   @map("replaced_by_token_id")
+  userAgent         String?   @map("user_agent")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("refresh_tokens")
+}
+
+// ───────────────────────── 幂等记录（F-01 注册重放） ─────────────────────────
+model IdempotencyRecord {
+  requestKey  String   @id @map("request_key")
+  payloadHash String   @map("payload_hash")
+  resultRef   String?  @map("result_ref") // JSON 文本：缓存的响应体
+  scope       String   @default("auth.register")
+  expiresAt   DateTime @map("expires_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([expiresAt])
+  @@map("idempotency_records")
+}
+
+// ───────────────────────── 关系（ETA 基础时长来源） ─────────────────────────
+model Relationship {
+  id          String   @id
+  userAId     String   @map("user_a_id")
+  userBId     String   @map("user_b_id")
+  stage       String   @default("ACQUAINTED") // ACQUAINTED | FAMILIAR
+  letterCount Int      @default(0) @map("letter_count")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([userAId, userBId], map: "uq_relationship_pair")
+  @@index([userBId])
+  @@map("relationships")
+}
+
+// ───────────────────────── 信件（权威状态机载体） ─────────────────────────
+model Letter {
+  id                   String    @id
+  senderId             String    @map("sender_id")
+  recipientId          String    @map("recipient_id")
+  replyToId            String?   @map("reply_to_id") // 回信指向原信
+  rootLetterId         String?   @map("root_letter_id") // 对话串根（thread_id）
+  subject              String?
+  contentMd            String    @default("") @map("content_md")
+  status               String    @default("DRAFT") // 见 §5.1
+  version              Int       @default(1) // 乐观锁
+  envelopeType         String?   @map("envelope_type") // 仅情感表达，不参与 ETA
+  etaAt                DateTime? @map("eta_at") // seal 时快照
+  etaSnapshot          String?   @map("eta_snapshot") // JSON 文本：EtaResult
+  deliveryRuleSnapshot String?   @map("delivery_rule_snapshot") // JSON 文本：规则版本串
+  recallDeadlineAt     DateTime? @map("recall_deadline_at") // sent_at + W
+  sealedAt             DateTime? @map("sealed_at")
+  sentAt               DateTime? @map("sent_at")
+  inTransitAt          DateTime? @map("in_transit_at")
+  deliveredAt          DateTime? @map("delivered_at")
+  openedAt             DateTime? @map("opened_at")
+  repliedAt            DateTime? @map("replied_at")
+  recalledAt           DateTime? @map("recalled_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+  deletedAt            DateTime? @map("deleted_at")
+
+  sender    User         @relation("SentLetters", fields: [senderId], references: [id])
+  recipient User         @relation("ReceivedLetters", fields: [recipientId], references: [id])
+  job       DeliveryJob?
+  events    LetterEvent[]
+  receipts  ReadReceipt[]
+  versions  LetterVersion[]
+
+  @@index([senderId, status, updatedAt])
+  @@index([recipientId, status, deliveredAt])
+  @@index([rootLetterId])
+  @@index([status, etaAt])
+  @@map("letters")
+}
+
+// ───────────────────────── 内容快照（seal 时写，撤回后恢复用） ─────────────────────────
+model LetterVersion {
+  id           String   @id
+  letterId     String   @map("letter_id")
+  version      Int
+  subject      String?
+  contentMd    String   @map("content_md")
+  envelopeType String?  @map("envelope_type")
+  reason       String   @default("SEAL") // SEAL | RECALL_RESTORE | AUTOSAVE_SNAPSHOT
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  letter Letter @relation(fields: [letterId], references: [id], onDelete: Cascade)
+
+  @@unique([letterId, version], map: "uq_letter_version")
+  @@index([letterId, createdAt])
+  @@map("letter_versions")
+}
+
+// ───────────────────────── 事件轨迹（幂等键唯一） ─────────────────────────
+model LetterEvent {
+  id         String   @id
+  letterId   String   @map("letter_id")
+  type       String // letter.created / letter.sealed / letter.sent ...
+  actorId    String?  @map("actor_id")
+  eventKey   String   @unique @map("event_key") // 幂等
+  payload    String? // JSON 文本（不含正文）
+  occurredAt DateTime @default(now()) @map("occurred_at")
+
+  letter Letter @relation(fields: [letterId], references: [id], onDelete: Cascade)
+  actor  User?  @relation(fields: [actorId], references: [id])
+
+  @@index([letterId, occurredAt])
+  @@map("letter_events")
+}
+
+// ───────────────────────── 投递任务（权威表，1 行/信） ─────────────────────────
+model DeliveryJob {
+  id         String    @id
+  letterId   String    @unique @map("letter_id") // 一封信一个 job
+  jobType    String    @default("DELIVERY") @map("job_type") // DELIVERY | SCHEDULED_OPEN(预留)
+  runAt      DateTime  @map("run_at")
+  status     String    @default("PENDING") // PENDING | ACTIVE | DONE | CANCELLED | FAILED
+  attempts   Int       @default(0)
+  lastError  String?   @map("last_error")
+  lockedAt   DateTime? @map("locked_at")
+  finishedAt DateTime? @map("finished_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  letter Letter @relation(fields: [letterId], references: [id], onDelete: Cascade)
+
+  @@index([status, runAt])
+  @@map("delivery_jobs")
+}
+
+// ───────────────────────── 阅读回执（幂等：letter+reader 唯一） ─────────────────────────
+model ReadReceipt {
+  id        String   @id
+  letterId  String   @map("letter_id")
+  readerId  String   @map("reader_id")
+  openedAt  DateTime @default(now()) @map("opened_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  letter Letter @relation(fields: [letterId], references: [id], onDelete: Cascade)
+  reader User   @relation(fields: [readerId], references: [id])
+
+  @@unique([letterId, readerId], map: "uq_read_receipt")
+  @@index([readerId])
+  @@map("read_receipts")
+}

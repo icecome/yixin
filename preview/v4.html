@@ -1,0 +1,1179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>迟素 · v4 打磨版</title>
+<style>
+/* ============================================================
+   v4 · 基于 Applore 骨架的迟素改造
+   参考：Apple HIG / 液态光学玻璃 / 玻璃拟态 / 柔雾渐层
+   ------------------------------------------------------------
+   核心改动：
+   1. 首页从「营销落地页」改为「信箱工作台」——去掉巨幅 Hero 与搜索框
+   2. 底色从单向线性渐变改为三层柔雾径向渐变（静止，零重绘）
+   3. 左侧竖栏用「液态玻璃」的假实现：边缘高光 + 内折射 + 零 backdrop-filter
+   4. 信件卡片改为「纸」的形态：折痕线 + 邮戳 + 无重阴影
+   5. 搜索降级为按需出现（信件 > 30 封才渲染）
+   ============================================================ */
+:root{
+  /* ---- 柔雾底（三层，由暗到亮） ---- */
+  --mist-1:#DAD3C4;
+  --mist-2:#E6E0D3;
+  --mist-3:#F2EEE6;
+
+  /* ---- 纸面 ---- */
+  --paper:#FDFBF6;
+  --paper-2:#F7F4EC;
+  --paper-3:#EFEADF;
+
+  /* ---- 墨（全部在 mist-1 最暗处 ≥4.5 或大字 ≥3） ---- */
+  --ink:#26221C;        /* 10.61 */
+  --ink-2:#4A443B;      /* 6.46 */
+  --ink-3:#585145;      /* 5.26 */
+
+  /* ---- 语义（不可复用，理由见注释） ---- */
+  --seal:#93372A;       /* 5.00 火漆：封装/未读，单屏≤2处 */
+  --transit:#41525C;    /* 5.45 在途：与 seal 分离色相，避免「在路上」被读成「要处理」 */
+  --ok:#3A573A;         /* 5.41 送达：与 transit 同明度但色相偏绿，读作「已完成」 */
+  --warn:#7A5A18;       /* 4.27 撤回中：仅用于 ≥14px，小字改用 ink-2 */
+
+  /* ---- 线 ---- */
+  --line:#DCD5C6;
+  --line-2:#C9C0AE;
+  --line-3:#B0A692;     /* 2.08 仅装饰，不作可感知边界 */
+
+  /* ---- 液态玻璃（假实现，零 GPU 滤镜） ---- */
+  --glass-a:rgba(255,255,255,.62);
+  --glass-b:rgba(255,255,255,.38);
+  --glass-rim:rgba(255,255,255,.94);
+  --glass-edge:rgba(38,34,28,.09);
+
+  /* ---- 字号（与间距彻底解耦） ---- */
+  --fs-h1:26px;
+  --fs-h2:20px;
+  --fs-h3:17px;
+  --fs-body:17px;
+  --fs-ui:15px;
+  --fs-cap:13px;
+  --fs-micro:11px;
+
+  /* ---- 间距 ---- */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px;
+  --s5:24px; --s6:32px; --s8:48px; --s10:64px;
+
+  /* ---- 形状（三档表达材质） ---- */
+  --r-xs:6px;    /* 徽章、输入框 */
+  --r-sm:10px;   /* 按钮、信封项 */
+  --r-md:14px;   /* 卡片 */
+  --r-lg:18px;   /* 面板 */
+  --r-xl:22px;   /* 竖栏 */
+
+  /* ---- 阴影（纸短硬 / 浮层长软） ---- */
+  --sh-paper:0 1px 1px rgba(38,34,28,.05), 0 2px 5px -2px rgba(38,34,28,.10);
+  --sh-paper-h:0 1px 2px rgba(38,34,28,.06), 0 8px 20px -8px rgba(38,34,28,.22);
+  --sh-panel:0 1px 2px rgba(38,34,28,.04), 0 6px 18px -10px rgba(38,34,28,.24);
+  --sh-float:0 2px 6px rgba(38,34,28,.06), 0 16px 40px -16px rgba(38,34,28,.30);
+  --sh-modal:0 24px 72px -20px rgba(38,34,28,.42);
+
+  --serif:'Songti SC','Source Han Serif SC','Noto Serif SC','SimSun',Georgia,serif;
+  --sans:'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei',system-ui,-apple-system,sans-serif;
+  --mono:'JetBrains Mono','SF Mono',ui-monospace,monospace;
+
+  --ease:cubic-bezier(.2,.7,.3,1);
+  --ease-spring:cubic-bezier(.34,1.4,.64,1);
+  --dur-fast:150ms; --dur:200ms; --dur-slow:320ms;
+
+  --rail:76px;
+  --content:1160px;
+  --measure:34em;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  /* 三层柔雾：静止、不随滚动重绘 */
+  background:
+    radial-gradient(120% 80% at 12% 0%, #F6F3EC 0%, rgba(246,243,236,0) 55%),
+    radial-gradient(100% 70% at 88% 8%, #EDE7D9 0%, rgba(237,231,217,0) 60%),
+    radial-gradient(120% 90% at 50% 110%, #CFC7B6 0%, rgba(207,199,182,0) 62%),
+    var(--mist-2);
+  background-attachment:fixed;
+  color:var(--ink-2);
+  font-family:var(--sans);
+  font-size:var(--fs-ui);
+  line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+  text-spacing-trim:trim-start;
+  overflow-x:hidden;
+}
+h1,h2,h3{margin:0;color:var(--ink);font-weight:600}
+p{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+a{color:inherit;text-decoration:none}
+ul,ol{margin:0;padding:0;list-style:none}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:var(--r-xs)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ============================================================
+   左侧竖栏 —— 液态光学玻璃的假实现
+   真玻璃会让整条竖栏每帧重采样背景；这里用四层叠加画出折射：
+   ① 半透明渐变填充（上亮下暗，模拟光从上方来）
+   ② 1px 顶部内高光（玻璃上缘受光）
+   ③ 1px 底部内暗影（光在下方弯折）
+   ④ 1px 外描边 + 短投影（玻璃的厚度与离桌高度）
+   ============================================================ */
+.rail{
+  position:fixed;left:16px;top:16px;bottom:16px;z-index:30;
+  width:var(--rail);
+  display:flex;flex-direction:column;align-items:center;
+  padding:16px 0;gap:10px;
+  border-radius:var(--r-xl);
+  background:linear-gradient(170deg, var(--glass-a) 0%, var(--glass-b) 100%);
+  border:1px solid var(--glass-rim);
+  border-bottom-color:var(--glass-edge);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.98),
+    inset 0 -1px 0 rgba(38,34,28,.05),
+    inset 1px 0 0 rgba(255,255,255,.55),
+    0 8px 24px -10px rgba(38,34,28,.28);
+}
+.rail-logo{width:44px;height:44px;display:grid;place-items:center;margin-bottom:2px}
+.rail-logo svg{display:block;filter:drop-shadow(0 2px 4px rgba(38,34,28,.18))}
+.rail-nav{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
+.rail-item{
+  position:relative;
+  width:60px;padding:9px 0;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  border-radius:var(--r-md);
+  font-size:var(--fs-micro);font-weight:500;letter-spacing:.02em;
+  color:var(--ink-3);
+  transition:background-color var(--dur) var(--ease),color var(--dur) var(--ease),box-shadow var(--dur) var(--ease);
+}
+.rail-item svg{width:20px;height:20px;stroke-width:1.5;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.rail-item:hover{background:rgba(255,255,255,.66);color:var(--ink)}
+.rail-item[aria-current="page"]{
+  background:linear-gradient(180deg,#fff,#FBFAF6);
+  color:var(--ink);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 1px 2px rgba(38,34,28,.10),
+    0 4px 10px -6px rgba(38,34,28,.24);
+}
+/* 选中项左侧火漆点：单屏唯一常驻的强调色 */
+.rail-item[aria-current="page"]::before{
+  content:'';position:absolute;left:-1px;top:50%;transform:translateY(-50%);
+  width:3px;height:18px;border-radius:0 2px 2px 0;
+  background:var(--seal);
+}
+.rail-div{width:30px;height:1px;background:var(--line-2);margin:6px 0;opacity:.7}
+.rail-foot{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:6px;width:100%}
+.rail-badge{
+  position:absolute;top:6px;right:12px;
+  min-width:16px;height:16px;padding:0 4px;
+  display:grid;place-items:center;
+  border-radius:8px;background:var(--seal);color:#fff;
+  font-family:var(--mono);font-size:9px;line-height:1;
+}
+
+/* ============================================================
+   主区
+   ============================================================ */
+.shell{padding:0 16px 104px}
+@media (min-width:1024px){
+  .shell{padding-left:calc(var(--rail) + 32px);padding-right:24px;padding-bottom:56px}
+}
+.wrap{max-width:var(--content);margin:0 auto}
+
+/* ---- 顶栏：只留必要信息，不做营销 ---- */
+.topline{
+  display:flex;align-items:center;gap:14px;
+  padding:22px 0 18px;
+  border-bottom:1px solid rgba(176,166,146,.28);
+}
+.topline .brand{display:flex;align-items:baseline;gap:10px}
+.topline .name{font-family:var(--serif);font-size:23px;letter-spacing:.16em;color:var(--ink);font-weight:600}
+.topline .sub{font-size:var(--fs-micro);letter-spacing:.22em;color:var(--ink-3);text-transform:uppercase}
+.topline .spacer{flex:1}
+.topline .stat{
+  display:flex;align-items:baseline;gap:5px;
+  font-family:var(--mono);font-size:var(--fs-micro);color:var(--ink-3);
+  letter-spacing:.06em;
+}
+.topline .stat b{font-size:14px;color:var(--ink-2);font-weight:500}
+
+/* ---- 页面标题区（替代 Hero） ---- */
+.head{
+  display:flex;align-items:flex-end;justify-content:space-between;
+  gap:16px;flex-wrap:wrap;
+  padding:26px 0 18px;
+}
+.head-left{display:flex;flex-direction:column;gap:5px}
+.head h1{font-size:var(--fs-h1);letter-spacing:.06em;line-height:1.3}
+.head .desc{font-size:var(--fs-cap);color:var(--ink-3);letter-spacing:.02em}
+
+/* 分段控件 */
+.seg{
+  display:inline-flex;gap:2px;padding:3px;
+  background:rgba(255,255,255,.52);
+  border:1px solid rgba(255,255,255,.86);
+  border-radius:999px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(38,34,28,.05);
+}
+.seg button{
+  padding:7px 17px;border-radius:999px;font-size:var(--fs-cap);
+  color:var(--ink-3);letter-spacing:.03em;
+  transition:background-color var(--dur) var(--ease),color var(--dur) var(--ease),box-shadow var(--dur) var(--ease);
+}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-selected="true"]{
+  background:#fff;color:var(--ink);font-weight:500;
+  box-shadow:0 1px 2px rgba(38,34,28,.10), inset 0 1px 0 #fff;
+}
+.seg button .cnt{
+  font-family:var(--mono);font-size:10px;margin-left:5px;
+  color:var(--ink-3);opacity:.8;
+}
+.seg button[aria-selected="true"] .cnt{color:var(--ink-2)}
+
+/* ---- 主体两栏 ---- */
+.body-grid{display:grid;grid-template-columns:1fr;gap:20px;align-items:start}
+
+/* ============================================================
+   信件卡片 —— 「纸」的形态，不是「App 卡片」
+   区别：折痕线、邮戳、无重投影、内容按信的阅读顺序排列
+   ============================================================ */
+.letters{display:flex;flex-direction:column;gap:14px}
+
+.letter{
+  position:relative;display:block;width:100%;text-align:left;
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:var(--r-md);
+  padding:20px 22px 18px;
+  box-shadow:var(--sh-paper);
+  transition:transform var(--dur) var(--ease),box-shadow var(--dur) var(--ease),border-color var(--dur) var(--ease);
+}
+.letter:hover{
+  transform:translateY(-2px);
+  box-shadow:var(--sh-paper-h);
+  border-color:var(--line-2);
+}
+.letter:active{transform:translateY(0)}
+
+/* 折痕：距顶 1px 的极淡双线，模拟信纸对折 */
+.letter::before{
+  content:'';position:absolute;left:22px;right:22px;top:0;
+  height:1px;
+  background:linear-gradient(90deg,transparent,rgba(176,166,146,.5) 18%,rgba(176,166,146,.5) 82%,transparent);
+}
+
+/* 左上角邮戳环 */
+.letter-top{display:flex;align-items:flex-start;gap:13px;margin-bottom:12px}
+.stamp{
+  position:relative;flex:none;width:38px;height:38px;
+  display:grid;place-items:center;
+}
+.stamp svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.stamp-t{fill:none;stroke:var(--paper-3);stroke-width:2}
+.stamp-a{fill:none;stroke:var(--transit);stroke-width:2;stroke-linecap:round}
+.stamp.done .stamp-a{stroke:var(--ok)}
+.stamp-late .stamp-a{stroke:var(--warn)}
+.stamp-n{
+  font-family:var(--mono);font-size:9px;line-height:1;
+  color:var(--ink-3);letter-spacing:0;
+}
+.stamp.done .stamp-n{color:var(--ok)}
+
+.letter-who{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.letter-name{
+  display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+  font-size:var(--fs-ui);color:var(--ink);font-weight:500;letter-spacing:.02em;
+}
+.letter-city{font-size:var(--fs-micro);color:var(--ink-3);font-weight:400;letter-spacing:.08em}
+.letter-meta{
+  font-family:var(--mono);font-size:var(--fs-micro);
+  color:var(--ink-3);letter-spacing:.04em;
+}
+
+.letter-subject{
+  font-family:var(--serif);font-size:19px;line-height:1.5;
+  color:var(--ink);letter-spacing:.01em;
+  margin-bottom:7px;
+}
+.letter-excerpt{
+  font-family:var(--serif);font-size:var(--fs-cap);line-height:1.85;
+  color:var(--ink-2);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+
+/* 底部在途刻度 */
+.letter-foot{
+  display:flex;align-items:center;gap:12px;
+  margin-top:14px;padding-top:12px;
+  border-top:1px dashed var(--line-2);
+}
+.track{position:relative;flex:1;height:2px;border-radius:1px;background:var(--paper-3);overflow:hidden}
+.track-fill{
+  position:absolute;left:0;top:0;bottom:0;border-radius:1px;
+  background:linear-gradient(90deg,rgba(65,82,92,.4),var(--transit));
+}
+.track-fill.done{background:linear-gradient(90deg,rgba(58,87,58,.4),var(--ok))}
+.track-txt{
+  font-family:var(--mono);font-size:var(--fs-micro);
+  color:var(--ink-3);letter-spacing:.04em;flex:none;
+}
+.track-txt b{color:var(--transit);font-weight:500}
+.track-txt b.ok{color:var(--ok)}
+
+/* 徽章 */
+.badge{
+  display:inline-flex;align-items:center;gap:4px;
+  height:21px;padding:0 8px;border-radius:var(--r-xs);
+  font-size:var(--fs-micro);letter-spacing:.05em;white-space:nowrap;
+  background:var(--paper-2);color:var(--ink-3);
+}
+.badge::before{content:'';width:4px;height:4px;border-radius:50%;background:currentColor;flex:none}
+.b-transit{background:rgba(65,82,92,.09);color:var(--transit)}
+.b-done{background:rgba(58,87,58,.09);color:var(--ok)}
+.b-seal{background:rgba(147,55,42,.09);color:var(--seal)}
+.b-draft{background:rgba(38,34,28,.05);color:var(--ink-3);border:1px dashed var(--line-2)}
+
+/* 空状态 */
+.empty{
+  padding:64px 24px;text-align:center;
+  border:1px dashed var(--line-2);border-radius:var(--r-md);
+  background:rgba(255,255,255,.34);
+}
+.empty h3{font-family:var(--serif);font-size:var(--fs-h3);margin-bottom:8px;color:var(--ink-2)}
+.empty p{font-size:var(--fs-cap);color:var(--ink-3);max-width:32ch;margin:0 auto 18px;line-height:1.9}
+
+/* ============================================================
+   侧栏
+   ============================================================ */
+.side{display:flex;flex-direction:column;gap:14px}
+.panel{
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:var(--r-lg);
+  padding:18px 20px;
+  box-shadow:var(--sh-panel);
+}
+.panel-label{
+  font-size:var(--fs-micro);letter-spacing:.18em;color:var(--ink-3);
+  text-transform:uppercase;margin-bottom:14px;
+  display:flex;align-items:center;gap:8px;
+}
+.panel-label::after{content:'';flex:1;height:1px;background:var(--line)}
+
+/* 在途概览：大环 + 双行 */
+.ringrow{display:flex;align-items:center;gap:15px}
+.ring{position:relative;width:62px;height:62px;flex:none;display:grid;place-items:center}
+.ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring-t{fill:none;stroke:var(--paper-3);stroke-width:4}
+.ring-a{fill:none;stroke:var(--transit);stroke-width:4;stroke-linecap:round}
+.ring-n{font-family:var(--sans);font-size:15px;font-weight:600;color:var(--ink);line-height:1}
+.ring-info{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-cap);color:var(--ink-3);line-height:1.55}
+.ring-info b{color:var(--ink-2);font-weight:500}
+.ring-info .ok{color:var(--ok)}
+
+/* 对话串 */
+.thread li{position:relative;display:flex;gap:11px;padding-bottom:14px}
+.thread li:not(:last-child)::before{
+  content:'';position:absolute;left:6px;top:16px;bottom:0;width:1px;background:var(--line-2);
+}
+.t-dot{
+  flex:none;width:13px;height:13px;border-radius:50%;
+  border:1px solid var(--line-3);background:var(--paper);
+  display:grid;place-items:center;z-index:1;margin-top:3px;
+}
+.t-dot i{width:4px;height:4px;border-radius:50%;background:var(--line-3)}
+.thread li.cur .t-dot{border-color:var(--transit);background:var(--transit)}
+.thread li.cur .t-dot i{background:#fff}
+.t-body{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.t-title{
+  font-family:var(--serif);font-size:var(--fs-cap);color:var(--ink-2);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.t-meta{font-family:var(--mono);font-size:10px;color:var(--ink-3)}
+.thread li.cur .t-title{color:var(--ink);font-weight:600}
+
+/* ---- 按钮 ---- */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:40px;padding:0 20px;border-radius:var(--r-sm);
+  font-size:var(--fs-ui);font-weight:500;letter-spacing:.03em;
+  transition:background-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease),
+             transform var(--dur) var(--ease),border-color var(--dur) var(--ease);
+}
+.btn:active{transform:translateY(1px)}
+.btn-dark{background:var(--ink);color:#FDFBF6;box-shadow:var(--sh-paper)}
+.btn-dark:hover{background:#332E26;box-shadow:var(--sh-paper-h)}
+.btn-seal{background:var(--seal);color:#fff;box-shadow:var(--sh-paper)}
+.btn-seal:hover{background:#832F24;box-shadow:var(--sh-paper-h)}
+.btn-paper{
+  background:var(--paper);color:var(--ink);
+  border:1px solid var(--line-2);box-shadow:var(--sh-paper);
+}
+.btn-paper:hover{border-color:var(--line-3);box-shadow:var(--sh-paper-h)}
+.btn-text{color:var(--ink-3);min-height:36px;padding:0 8px}
+.btn-text:hover{color:var(--ink)}
+
+/* ============================================================
+   写信 —— 书桌：左纸右器
+   ============================================================ */
+.desk{display:grid;grid-template-columns:1fr;gap:20px;align-items:start}
+.sheet{
+  position:relative;
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:var(--r-md);
+  padding:36px 34px;
+  box-shadow:var(--sh-paper-h);
+}
+/* 信纸双折痕：上三分之一处 */
+.sheet::before{
+  content:'';position:absolute;left:0;right:0;top:33%;
+  height:1px;
+  background:linear-gradient(90deg,transparent,rgba(176,166,146,.34) 12%,rgba(176,166,146,.34) 88%,transparent);
+  pointer-events:none;
+}
+.sheet::after{
+  content:'';position:absolute;left:0;right:0;top:66%;
+  height:1px;
+  background:linear-gradient(90deg,transparent,rgba(176,166,146,.34) 12%,rgba(176,166,146,.34) 88%,transparent);
+  pointer-events:none;
+}
+.sheet > *{position:relative;z-index:1}
+
+.subject-input{
+  width:100%;border:0;border-bottom:1px solid var(--line-2);
+  background:transparent;padding:0 0 12px;
+  font-family:var(--serif);font-size:21px;color:var(--ink);
+  letter-spacing:.02em;outline:none;
+  transition:border-color var(--dur) var(--ease);
+}
+.subject-input::placeholder{color:var(--line-3)}
+.subject-input:focus{border-bottom-color:var(--ink-3)}
+.body-input{
+  width:100%;border:0;background:transparent;outline:none;resize:none;
+  margin-top:20px;font-family:var(--serif);font-size:var(--fs-body);
+  line-height:1.95;color:var(--ink-2);letter-spacing:.01em;min-height:360px;
+}
+.body-input::placeholder{color:var(--line-3)}
+.sheet-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  margin-top:16px;padding-top:12px;border-top:1px dashed var(--line-2);
+}
+.char-count{font-family:var(--mono);font-size:var(--fs-micro);color:var(--ink-3)}
+.save-ind{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-micro);color:var(--ink-3)}
+.save-dot{width:5px;height:5px;border-radius:50%;background:var(--line-3);transition:background-color var(--dur) var(--ease)}
+.save-ind[data-state="typing"] .save-dot{background:var(--warn)}
+.save-ind[data-state="saving"] .save-dot{background:var(--transit)}
+.save-ind[data-state="saved"]{color:var(--ok)}
+.save-ind[data-state="saved"] .save-dot{background:var(--ok)}
+
+.field-select{
+  width:100%;appearance:none;font-size:var(--fs-cap);color:var(--ink-2);
+  background:var(--paper-2) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'><path d='M2 4L5 7L8 4' fill='none' stroke='%23585145' stroke-width='1.3'/></svg>") no-repeat right 13px center;
+  border:1px solid var(--line-2);border-radius:var(--r-sm);
+  padding:10px 32px 10px 12px;
+  box-shadow:inset 0 1px 2px rgba(38,34,28,.05);
+  transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease);
+}
+.field-select:focus{outline:none;border-color:var(--ink-3);box-shadow:inset 0 1px 2px rgba(38,34,28,.05),0 0 0 3px rgba(176,166,146,.22)}
+
+.envs{display:flex;flex-direction:column;gap:7px}
+.env{
+  display:flex;align-items:center;gap:11px;padding:10px 12px;width:100%;text-align:left;
+  border:1px solid var(--line);border-radius:var(--r-sm);background:var(--paper-2);
+  transition:border-color var(--dur) var(--ease),background-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease);
+}
+.env:hover{border-color:var(--line-2);background:var(--paper)}
+.env[aria-checked="true"]{
+  border-color:var(--ink-3);background:var(--paper);
+  box-shadow:inset 0 0 0 1px var(--ink-3), var(--sh-paper);
+}
+.env-swatch{
+  width:26px;height:18px;flex:none;border-radius:3px;
+  border:1px solid rgba(38,34,28,.16);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6);
+}
+.env-linen{background:linear-gradient(150deg,#F2EBDC,#E4DAC4)}
+.env-kraft{background:linear-gradient(150deg,#D9C6A4,#C2AB85)}
+.env-ivory{background:linear-gradient(150deg,#FFFDF6,#F2ECE0)}
+.env-name{font-size:var(--fs-cap);color:var(--ink-2)}
+.env-hint{margin-left:auto;font-size:var(--fs-micro);color:var(--ink-3)}
+
+/* ETA 行 */
+.eta-line{
+  display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  padding:8px 0;font-size:var(--fs-cap);border-bottom:1px solid var(--line);
+}
+.eta-line dt{color:var(--ink-3)}
+.eta-line dd{margin:0;color:var(--ink-2);font-family:var(--mono);font-size:var(--fs-cap)}
+.eta-line .reason{color:var(--ink-3);font-family:var(--sans);margin-left:5px;font-size:var(--fs-micro)}
+.eta-line.total{border-bottom:0;padding-top:11px}
+.eta-line.total dt{color:var(--ink);font-weight:600}
+.eta-line.total dd{color:var(--ink);font-size:17px;font-weight:600;font-family:var(--sans)}
+
+.compose-actions{display:flex;align-items:center;gap:10px;margin-top:20px}
+
+/* ============================================================
+   读信
+   ============================================================ */
+.read-head{display:flex;align-items:center;gap:11px;margin-bottom:18px;flex-wrap:wrap}
+.read-head h1{flex:1;font-size:var(--fs-h2);letter-spacing:.03em}
+.letter-sheet{padding:52px 44px}
+.letter-meta{
+  display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  padding-bottom:15px;margin-bottom:24px;border-bottom:1px solid var(--line);
+}
+.letter-from{font-family:var(--serif);font-size:var(--fs-h3);color:var(--ink)}
+.letter-date{font-family:var(--mono);font-size:var(--fs-micro);color:var(--ink-3)}
+.letter-body{
+  font-family:var(--serif);font-size:var(--fs-body);
+  line-height:1.95;color:var(--ink-2);letter-spacing:.01em;
+  max-width:var(--measure);
+}
+.letter-body p{margin:0 0 1em}
+.letter-body p:last-child{margin-bottom:0}
+.dropcap::first-letter{
+  float:left;font-size:46px;line-height:.92;padding:3px 9px 0 0;
+  font-family:var(--serif);font-weight:600;color:var(--seal);
+}
+.receipt{
+  display:flex;align-items:center;gap:7px;margin-top:26px;padding-top:14px;
+  border-top:1px dashed var(--line-2);
+  font-size:var(--fs-micro);color:var(--ok);
+}
+
+/* ============================================================
+   封装
+   ============================================================ */
+.seal-wrap{max-width:640px;margin:0 auto}
+.seal-hero{text-align:center;padding:20px 0 18px}
+.wax{
+  width:80px;height:80px;margin:0 auto 18px;
+  display:grid;place-items:center;border-radius:50%;
+  color:#fff;font-family:var(--serif);font-size:28px;
+  background:radial-gradient(circle at 36% 30%, #B85947, var(--seal) 58%, #7A2C22);
+  box-shadow:
+    inset 0 -3px 7px rgba(0,0,0,.28),
+    inset 0 3px 6px rgba(255,255,255,.24),
+    0 6px 16px -6px rgba(122,44,34,.6);
+  transition:transform var(--dur-slow) var(--ease-spring);
+}
+.wax:active{transform:scale(.93)}
+.seal-hero h1{font-size:var(--fs-h2);letter-spacing:.03em;margin-bottom:7px}
+.seal-hero .sub{font-size:var(--fs-cap);color:var(--ink-3)}
+.seal-meta,.eta-card{
+  background:var(--paper);border:1px solid var(--line);
+  border-radius:var(--r-lg);padding:18px 20px;
+  box-shadow:var(--sh-panel);margin-bottom:14px;
+}
+.seal-row{display:flex;gap:12px;padding:8px 0;font-size:var(--fs-cap)}
+.seal-row dt{flex:none;width:5.5em;color:var(--ink-3)}
+.seal-row dd{margin:0;color:var(--ink-2)}
+.seal-row + .seal-row{border-top:1px solid var(--line)}
+.eta-formula{
+  font-family:var(--mono);font-size:var(--fs-cap);color:var(--transit);
+  background:rgba(65,82,92,.06);padding:10px 12px;margin:14px 0;
+  border-radius:var(--r-xs);border-left:3px solid var(--transit);
+}
+.eta-note{
+  font-size:var(--fs-micro);color:var(--ink-3);margin-top:14px;
+  padding-top:12px;border-top:1px solid var(--line);line-height:1.8;
+}
+.recall{
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:14px 18px;background:rgba(122,90,24,.05);
+  border:1px solid rgba(122,90,24,.22);border-radius:var(--r-lg);
+}
+.recall-main{flex:1;min-width:170px}
+.recall-text{font-size:var(--fs-micro);color:var(--warn);letter-spacing:.02em}
+.recall-bar{height:2px;border-radius:1px;background:rgba(122,90,24,.16);margin-top:8px;overflow:hidden}
+.recall-bar i{display:block;height:2px;border-radius:1px;background:var(--warn);transition:width 1s linear}
+.recall-count{font-family:var(--mono);font-size:var(--fs-h3);color:var(--warn);letter-spacing:.04em}
+
+/* ============================================================
+   弹层
+   ============================================================ */
+dialog{border:0;padding:0;background:transparent;max-width:none;max-height:none;color:var(--ink-2)}
+dialog::backdrop{background:rgba(38,34,28,.26)}
+dialog[open]{animation:dlgIn var(--dur) var(--ease)}
+@keyframes dlgIn{from{opacity:0;transform:scale(.97) translateY(6px)}to{opacity:1;transform:none}}
+.modal{
+  width:min(480px,calc(100vw - 32px));
+  background:var(--paper);border:1px solid var(--line);
+  border-radius:var(--r-lg);padding:26px;
+  box-shadow:var(--sh-modal);
+}
+.modal h2{font-size:var(--fs-h2);margin-bottom:10px;letter-spacing:.02em}
+.modal p{font-size:var(--fs-cap);color:var(--ink-3);line-height:1.85;margin-bottom:10px}
+.modal-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:20px}
+
+/* ============================================================
+   移动端底栏（5 格，沿用 Applore 的成熟形态）
+   ============================================================ */
+.dock{
+  display:none;position:fixed;left:12px;right:12px;
+  bottom:calc(12px + env(safe-area-inset-bottom));
+  z-index:40;margin:0 auto;max-width:500px;
+  grid-template-columns:repeat(5,1fr);gap:3px;padding:5px;
+  background:linear-gradient(180deg, rgba(255,255,255,.94), rgba(253,251,246,.88));
+  border:1px solid rgba(255,255,255,.9);
+  border-radius:24px;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.98),
+    0 2px 6px rgba(38,34,28,.06),
+    0 12px 32px -12px rgba(38,34,28,.30);
+}
+.dock button{
+  height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  border-radius:19px;font-size:var(--fs-micro);font-weight:500;color:var(--ink-3);
+  transition:background-color var(--dur) var(--ease),color var(--dur) var(--ease);
+}
+.dock button svg{width:20px;height:20px;stroke-width:1.5;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.dock button[aria-current="page"]{background:var(--paper-2);color:var(--ink)}
+
+.view{display:none}
+.view.active{display:block}
+
+/* ============================================================
+   响应式
+   ============================================================ */
+@media (max-width:1023px){
+  .rail{display:none}
+  .dock{display:grid}
+  .shell{padding:0 14px 96px}
+  .topline{padding:16px 0 14px}
+  .head{padding:18px 0 14px}
+  .sheet,.letter-sheet{padding:22px 18px}
+  .sheet::before,.sheet::after{display:none}
+  .letter{padding:16px 16px 14px}
+  .letter::before{left:16px;right:16px}
+  .letter-subject{font-size:18px}
+}
+@media (min-width:1024px){
+  .body-grid{grid-template-columns:minmax(0,1fr) 292px}
+  .desk{grid-template-columns:minmax(0,1fr) 292px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition-duration:1ms!important;animation-duration:1ms!important}
+}
+@media (prefers-contrast:more){
+  .letter,.panel,.sheet{border-color:var(--ink-3);border-width:2px}
+  .letter-excerpt,.head .desc{color:var(--ink-2)}
+}
+</style>
+</head>
+<body>
+<!-- ===== 左侧竖栏：液态玻璃假实现 ===== -->
+<aside class="rail" aria-label="主导航">
+  <div class="rail-logo">
+    <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+      <rect x="1" y="1" width="38" height="38" rx="10" fill="#26221C"/>
+      <path d="M12 13h16M12 20h16M12 27h16" stroke="#FDFBF6" stroke-width="1.6" stroke-linecap="round" opacity=".86"/>
+      <circle cx="28" cy="20" r="2.4" fill="#93372A"/>
+    </svg>
+  </div>
+  <nav class="rail-nav">
+    <button class="rail-item" data-view="mailbox" aria-current="page">
+      <svg viewBox="0 0 24 24"><path d="M3.5 8L12 4l8.5 4v10.5a1 1 0 01-1 1h-15a1 1 0 01-1-1V8z"/><path d="M3.5 8L12 13.5 20.5 8"/></svg>
+      信箱
+      <span class="rail-badge">3</span>
+    </button>
+    <button class="rail-item" data-view="compose">
+      <svg viewBox="0 0 24 24"><path d="M4 20h4L20 8l-4-4L4 16v4z"/><path d="M14.5 5.5l4 4"/></svg>
+      写信
+    </button>
+    <button class="rail-item" data-view="read">
+      <svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 015.5 4H11v16H5.5A1.5 1.5 0 014 18.5v-13z"/><path d="M20 5.5A1.5 1.5 0 0018.5 4H13v16h5.5A1.5 1.5 0 0020 18.5v-13z"/></svg>
+      读信
+    </button>
+    <button class="rail-item" data-view="seal">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="9.5" r="5.5"/><path d="M8.6 14.2L7 21l5-2.4L17 21l-1.6-6.8"/></svg>
+      封装
+    </button>
+  </nav>
+  <div class="rail-div" aria-hidden="true"></div>
+  <div class="rail-foot">
+    <button class="rail-item" aria-label="身份">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.5 3.7-5.1 7-5.1s5.8 1.6 7 5.1"/></svg>
+      身份
+    </button>
+  </div>
+</aside>
+
+<div class="shell">
+  <div class="wrap">
+    <!-- 顶栏：只留品牌与在途数，不做营销 -->
+    <div class="topline">
+      <span class="brand">
+        <span class="name">迟素</span>
+        <span class="sub">Chisu</span>
+      </span>
+      <span class="spacer"></span>
+      <span class="stat">在途 <b>2</b> 封</span>
+      <span class="stat">未读 <b>3</b> 封</span>
+    </div>
+
+    <!-- ===== 信箱 ===== -->
+    <section class="view active" id="view-mailbox" aria-label="信箱">
+      <div class="head">
+        <div class="head-left">
+          <h1>信箱</h1>
+          <p class="desc">信会等你，不催你</p>
+        </div>
+        <div class="seg" role="tablist" aria-label="信箱分类">
+          <button role="tab" aria-selected="true" data-box="inbox">收件<span class="cnt">3</span></button>
+          <button role="tab" aria-selected="false" data-box="sent">寄出<span class="cnt">2</span></button>
+          <button role="tab" aria-selected="false" data-box="drafts">草稿<span class="cnt">1</span></button>
+        </div>
+      </div>
+
+      <div class="body-grid">
+        <div class="letters" id="letterList">
+          <!-- 在途信 -->
+          <button class="letter" data-box="inbox" data-goto="read">
+            <div class="letter-top">
+              <span class="stamp">
+                <svg viewBox="0 0 38 38"><circle class="stamp-t" cx="19" cy="19" r="16"/><circle class="stamp-a" cx="19" cy="19" r="16" stroke-dasharray="100.5" stroke-dashoffset="38"/></svg>
+                <span class="stamp-n">62%</span>
+              </span>
+              <span class="letter-who">
+                <span class="letter-name">林知远 <span class="letter-city">杭州</span></span>
+                <span class="letter-meta">12-05 · 21:40 寄出</span>
+              </span>
+              <span class="badge b-transit">在途</span>
+            </div>
+            <div class="letter-subject">十一月的第一场雨</div>
+            <p class="letter-excerpt">那天我走在下班的路上，忽然想起来很多年没有这样淋过雨。伞在包里，但我没有打开。路灯把水洼照亮，像是谁把碎玻璃铺在地上。</p>
+            <div class="letter-foot">
+              <div class="track"><div class="track-fill" style="width:62%"></div></div>
+              <span class="track-txt">还有 <b>18</b> 小时</span>
+            </div>
+          </button>
+
+          <!-- 未读信 -->
+          <button class="letter" data-box="inbox" data-goto="read">
+            <div class="letter-top">
+              <span class="stamp">
+                <svg viewBox="0 0 38 38"><circle class="stamp-t" cx="19" cy="19" r="16"/><circle class="stamp-a" cx="19" cy="19" r="16" stroke-dasharray="100.5" stroke-dashoffset="0"/></svg>
+                <span class="stamp-n">到</span>
+              </span>
+              <span class="letter-who">
+                <span class="letter-name">沈也 <span class="letter-city">京都</span></span>
+                <span class="letter-meta">12-03 · 09:12 抵达</span>
+              </span>
+              <span class="badge b-seal">未读</span>
+            </div>
+            <div class="letter-subject">关于秋天的一点记录</div>
+            <p class="letter-excerpt">你说想看看这里的银杏。我拍了几张，但最后还是决定只用文字告诉你：它们落在神社的石阶上，没有人扫，踩上去有很轻的响声。</p>
+            <div class="letter-foot">
+              <div class="track"><div class="track-fill done" style="width:100%"></div></div>
+              <span class="track-txt">已抵达 · 等你拆阅</span>
+            </div>
+          </button>
+
+          <!-- 已读信 -->
+          <button class="letter" data-box="inbox" data-goto="read">
+            <div class="letter-top">
+              <span class="stamp done">
+                <svg viewBox="0 0 38 38"><circle class="stamp-t" cx="19" cy="19" r="16"/><circle class="stamp-a" cx="19" cy="19" r="16" stroke-dasharray="100.5" stroke-dashoffset="0"/></svg>
+                <span class="stamp-n">✓</span>
+              </span>
+              <span class="letter-who">
+                <span class="letter-name">苏叶 <span class="letter-city">成都</span></span>
+                <span class="letter-meta">11-28 · 20:15 拆阅</span>
+              </span>
+              <span class="badge b-done">已拆阅</span>
+            </div>
+            <div class="letter-subject">关于那场没有下完的雨</div>
+            <p class="letter-excerpt">你说你那天站在檐下，看着雨一点点变小，最后还是没等到它停。我想起我也做过同样的事，只是那时候我不知道自己在等什么。</p>
+            <div class="letter-foot">
+              <div class="track"><div class="track-fill done" style="width:100%"></div></div>
+              <span class="track-txt">已回信</span>
+            </div>
+          </button>
+
+          <!-- 寄出 -->
+          <button class="letter" data-box="sent" data-goto="read" hidden>
+            <div class="letter-top">
+              <span class="stamp">
+                <svg viewBox="0 0 38 38"><circle class="stamp-t" cx="19" cy="19" r="16"/><circle class="stamp-a" cx="19" cy="19" r="16" stroke-dasharray="100.5" stroke-dashoffset="65"/></svg>
+                <span class="stamp-n">35%</span>
+              </span>
+              <span class="letter-who">
+                <span class="letter-name">寄给 林知远</span>
+                <span class="letter-meta">12-05 · 20:05 寄出</span>
+              </span>
+              <span class="badge b-transit">在途</span>
+            </div>
+            <div class="letter-subject">回：十一月的第一场雨</div>
+            <p class="letter-excerpt">我也记得那场雨。那时候我们在同一座城市，却已经很久没有见面了。你说伞在包里没有打开，我想我知道那种心情。</p>
+            <div class="letter-foot">
+              <div class="track"><div class="track-fill" style="width:35%"></div></div>
+              <span class="track-txt">还有 <b>28</b> 小时</span>
+            </div>
+          </button>
+
+          <button class="letter" data-box="sent" data-goto="read" hidden>
+            <div class="letter-top">
+              <span class="stamp done">
+                <svg viewBox="0 0 38 38"><circle class="stamp-t" cx="19" cy="19" r="16"/><circle class="stamp-a" cx="19" cy="19" r="16" stroke-dasharray="100.5" stroke-dashoffset="0"/></svg>
+                <span class="stamp-n">✓</span>
+              </span>
+              <span class="letter-who">
+                <span class="letter-name">寄给 苏叶</span>
+                <span class="letter-meta">11-27 · 18:40 寄出</span>
+              </span>
+              <span class="badge b-done">已拆阅</span>
+            </div>
+            <div class="letter-subject">回：关于那场没有下完的雨</div>
+            <p class="letter-excerpt">我那天也在等雨停。等的时候想了很多事，但雨停之后一件都想不起来了。也许等本身就是那件事。</p>
+            <div class="letter-foot">
+              <div class="track"><div class="track-fill done" style="width:100%"></div></div>
+              <span class="track-txt">对方已拆阅</span>
+            </div>
+          </button>
+
+          <!-- 草稿 -->
+          <button class="letter" data-box="drafts" data-goto="compose" hidden>
+            <div class="letter-top">
+              <span class="stamp">
+                <svg viewBox="0 0 38 38"><circle class="stamp-t" cx="19" cy="19" r="16"/></svg>
+                <span class="stamp-n">草</span>
+              </span>
+              <span class="letter-who">
+                <span class="letter-name">寄给 沈也</span>
+                <span class="letter-meta">12-04 · 23:47 保存</span>
+              </span>
+              <span class="badge b-draft">草稿</span>
+            </div>
+            <div class="letter-subject">（无题）</div>
+            <p class="letter-excerpt">最近总在想，我们为什么愿意把一些话写给一个不在身边的人。也许是因为距离让人更诚实一点。</p>
+            <div class="letter-foot">
+              <div class="track" style="background:transparent;border-top:1px dashed var(--line-2);height:1px"></div>
+              <span class="track-txt">1,284 字 · 自动保存</span>
+            </div>
+          </button>
+
+          <div class="empty" id="emptyBox" hidden>
+            <h3>这里还没有信</h3>
+            <p>写下的字会自动保存。即使关掉页面再回来，它们也还在原处。</p>
+            <button class="btn btn-dark" data-goto="compose">写一封信</button>
+          </div>
+        </div>
+
+        <aside class="side">
+          <div class="panel">
+            <p class="panel-label">In Transit</p>
+            <div class="ringrow">
+              <div class="ring">
+                <svg viewBox="0 0 62 62"><circle class="ring-t" cx="31" cy="31" r="26"/><circle class="ring-a" cx="31" cy="31" r="26" stroke-dasharray="163.4" stroke-dashoffset="62"/></svg>
+                <span class="ring-n">62%</span>
+              </div>
+              <div class="ring-info">
+                <span><b>2</b> 封正在路上</span>
+                <span>最近一封 <b>18</b> 小时</span>
+                <span class="ok">全部准时</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <p class="panel-label">This Thread</p>
+            <ol class="thread">
+              <li><span class="t-dot"><i></i></span><span class="t-body"><span class="t-title">关于那场没有下完的雨</span><span class="t-meta">11-27 · 已回信</span></span></li>
+              <li class="cur"><span class="t-dot"><i></i></span><span class="t-body"><span class="t-title">十一月的第一场雨</span><span class="t-meta">12-05 · 在途</span></span></li>
+            </ol>
+            <button class="btn btn-paper" style="width:100%;margin-top:14px" data-goto="compose">回信</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===== 写信 ===== -->
+    <section class="view" id="view-compose" aria-label="写信">
+      <div class="head">
+        <div class="head-left">
+          <h1>写一封信</h1>
+          <p class="desc">不必着急，停下来的地方，我们会替你留着</p>
+        </div>
+        <span class="save-ind" id="saveInd" data-state="saved">
+          <span class="save-dot"></span><span id="saveLabel">已保存 21:04</span>
+        </span>
+      </div>
+
+      <div class="desk">
+        <div class="sheet">
+          <input class="subject-input" id="subject" placeholder="给这封信起个题目（可留白）" aria-label="信件标题" maxlength="120" value="回：十一月的第一场雨" />
+          <textarea class="body-input" id="body" aria-label="信件正文" placeholder="写下想说的话。&#10;&#10;不必着急，停下来的地方，我们会替你留着。">我也记得那场雨。
+
+那时候我们在同一座城市，却已经很久没有见面了。你说伞在包里没有打开，我想我知道那种心情——有些雨是希望被淋到的。
+
+最近我开始在晚上写信。白天的事情太吵，到了夜里，句子才会自己排好队。</textarea>
+          <div class="sheet-foot">
+            <span class="char-count" id="charCount">0 字</span>
+            <span style="font-size:11px;color:var(--ink-3)">信封不影响送达时间</span>
+          </div>
+        </div>
+
+        <aside class="side">
+          <div class="panel">
+            <p class="panel-label">Recipient</p>
+            <select class="field-select" aria-label="收信人">
+              <option>林知远 · 杭州</option>
+              <option>沈也 · 京都</option>
+              <option>系统笔友 · 慢递局</option>
+            </select>
+          </div>
+          <div class="panel">
+            <p class="panel-label">Envelope</p>
+            <div class="envs" role="radiogroup" aria-label="选择信封样式">
+              <button class="env" role="radio" aria-checked="true">
+                <span class="env-swatch env-linen"></span><span class="env-name">亚麻</span><span class="env-hint">朴素</span>
+              </button>
+              <button class="env" role="radio" aria-checked="false">
+                <span class="env-swatch env-kraft"></span><span class="env-name">牛皮</span><span class="env-hint">旧书感</span>
+              </button>
+              <button class="env" role="radio" aria-checked="false">
+                <span class="env-swatch env-ivory"></span><span class="env-name">米白</span><span class="env-hint">干净</span>
+              </button>
+            </div>
+          </div>
+          <div class="panel">
+            <p class="panel-label">Est. Delivery</p>
+            <dl style="margin:0">
+              <div class="eta-line"><dt>基础</dt><dd>12 小时<span class="reason">熟悉</span></dd></div>
+              <div class="eta-line"><dt>距离</dt><dd>6 小时<span class="reason">跨省</span></dd></div>
+              <div class="eta-line total"><dt>合计</dt><dd>18 小时</dd></div>
+            </dl>
+          </div>
+        </aside>
+      </div>
+
+      <div class="compose-actions">
+        <button class="btn btn-seal" data-goto="seal">封装这封信</button>
+        <button class="btn btn-text" data-goto="mailbox">稍后再写</button>
+      </div>
+    </section>
+
+    <!-- ===== 读信 ===== -->
+    <section class="view" id="view-read" aria-label="读信">
+      <div class="read-head">
+        <button class="btn btn-text" data-goto="mailbox" style="padding-left:0">← 信箱</button>
+        <h1>十一月的第一场雨</h1>
+        <span class="badge b-seal">未读</span>
+      </div>
+
+      <div class="body-grid">
+        <article class="sheet letter-sheet">
+          <div class="letter-meta">
+            <span class="letter-from">林知远 → 你</span>
+            <span class="letter-date">2026-12-05 · 21:40</span>
+          </div>
+          <div class="letter-body">
+            <p class="dropcap">见字如面。</p>
+            <p>那天我走在下班的路上，忽然想起来很多年没有这样淋过雨。伞在包里，但我没有打开。路灯把水洼照亮，像是谁把碎玻璃铺在地上。</p>
+            <p>你上次说，你不太会写开头。其实开头没那么重要。真正想说的话，总是从第二段才开始漏出来——像一件旧外套的口袋，你不知道里面有什么，直到手伸进去。</p>
+            <p>这座城市入秋很快。上周还在穿短袖，这周已经要开暖气了。楼下那家面馆换了招牌，老板还是原来那个，只是头发白了一点。他记得我不要葱。</p>
+            <p>写到这里，窗外开始有风。我想我该停笔了，剩下的留给下次。</p>
+            <p>愿你那里也有一场不急的雨。</p>
+          </div>
+          <p class="receipt">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12.5l5 5L20 6.5"/></svg>
+            你已于 2026-12-06 08:12 拆阅
+          </p>
+        </article>
+
+        <aside class="side">
+          <div class="panel">
+            <p class="panel-label">Postmark</p>
+            <div class="ringrow">
+              <div class="ring">
+                <svg viewBox="0 0 62 62"><circle class="ring-t" cx="31" cy="31" r="26"/><circle class="ring-a" cx="31" cy="31" r="26" stroke-dasharray="163.4" stroke-dashoffset="0"/></svg>
+                <span class="ring-n" style="font-size:13px">18h</span>
+              </div>
+              <div class="ring-info">
+                <span>寄出 <b>12-05 21:40</b></span>
+                <span>抵达 <b>12-06 15:40</b></span>
+                <span class="ok">准时 · 18 小时</span>
+              </div>
+            </div>
+          </div>
+          <div class="panel">
+            <p class="panel-label">Journey</p>
+            <ol class="thread">
+              <li><span class="t-dot"><i></i></span><span class="t-body"><span class="t-title">已交寄</span><span class="t-meta">12-05 21:40</span></span></li>
+              <li><span class="t-dot"><i></i></span><span class="t-body"><span class="t-title">翻越中</span><span class="t-meta">12-06 03:10</span></span></li>
+              <li class="cur"><span class="t-dot"><i></i></span><span class="t-body"><span class="t-title">已送达</span><span class="t-meta">12-06 15:40</span></span></li>
+            </ol>
+          </div>
+          <button class="btn btn-seal" style="width:100%" data-goto="compose">回信</button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===== 封装 ===== -->
+    <section class="view" id="view-seal" aria-label="封装">
+      <div class="seal-wrap">
+        <div class="seal-hero">
+          <div class="wax" id="wax">迟</div>
+          <h1>回：十一月的第一场雨</h1>
+          <p class="sub">封装之后，它会在路上走一段</p>
+        </div>
+
+        <dl class="seal-meta">
+          <div class="seal-row"><dt>收信人</dt><dd>林知远 · 杭州</dd></div>
+          <div class="seal-row"><dt>信封</dt><dd>亚麻</dd></div>
+          <div class="seal-row"><dt>封装于</dt><dd>2026-12-05 21:52</dd></div>
+        </dl>
+
+        <section class="eta-card">
+          <p class="panel-label">Estimated Delivery</p>
+          <p class="eta-formula">熟悉 12h + 跨省 6h = 18h</p>
+          <dl style="margin:0">
+            <div class="eta-line"><dt>基础时间</dt><dd>12 小时<span class="reason">熟悉阶段</span></dd></div>
+            <div class="eta-line"><dt>距离加成</dt><dd>6 小时<span class="reason">跨省</span></dd></div>
+            <div class="eta-line total"><dt>合计</dt><dd>18 小时</dd></div>
+          </dl>
+          <p class="eta-note">信封样式只是心意，不参与投递时间的距离计算。预计 12-06 15:52 抵达。</p>
+        </section>
+
+        <div class="recall">
+          <div class="recall-main">
+            <p class="recall-text">寄出后 30 分钟内可无损撤回</p>
+            <div class="recall-bar"><i id="recallBar" style="width:100%"></i></div>
+          </div>
+          <span class="recall-count" id="recallCount">30:00</span>
+          <button class="btn btn-paper" style="min-height:34px;padding:0 13px;font-size:12px" onclick="document.getElementById('recallDlg').showModal()">撤回</button>
+        </div>
+
+        <div class="compose-actions" style="justify-content:center">
+          <button class="btn btn-dark" data-goto="read" style="min-width:160px">寄出</button>
+          <button class="btn btn-text" data-goto="compose">退回编辑</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- 移动端底栏 -->
+<nav class="dock" aria-label="主导航">
+  <button data-view="mailbox" aria-current="page">
+    <svg viewBox="0 0 24 24"><path d="M3.5 8L12 4l8.5 4v10.5a1 1 0 01-1 1h-15a1 1 0 01-1-1V8z"/><path d="M3.5 8L12 13.5 20.5 8"/></svg>
+    信箱
+  </button>
+  <button data-view="compose">
+    <svg viewBox="0 0 24 24"><path d="M4 20h4L20 8l-4-4L4 16v4z"/><path d="M14.5 5.5l4 4"/></svg>
+    写信
+  </button>
+  <button data-view="read">
+    <svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 015.5 4H11v16H5.5A1.5 1.5 0 014 18.5v-13z"/><path d="M20 5.5A1.5 1.5 0 0018.5 4H13v16h5.5A1.5 1.5 0 0020 18.5v-13z"/></svg>
+    读信
+  </button>
+  <button data-view="seal">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="9.5" r="5.5"/><path d="M8.6 14.2L7 21l5-2.4L17 21l-1.6-6.8"/></svg>
+    封装
+  </button>
+  <button aria-label="身份">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.5 3.7-5.1 7-5.1s5.8 1.6 7 5.1"/></svg>
+    身份
+  </button>
+</nav>
+
+<dialog id="recallDlg">
+  <div class="modal">
+    <h2>撤回这封信？</h2>
+    <p>撤回后它会回到草稿箱，对方不会收到任何通知。30 分钟窗口关闭后，就只能在路上等它抵达。</p>
+    <div class="modal-actions">
+      <button class="btn btn-paper" onclick="document.getElementById('recallDlg').close()">继续寄出</button>
+      <button class="btn btn-dark" onclick="document.getElementById('recallDlg').close();document.querySelector('[data-view=mailbox]').click()">确认撤回</button>
+    </div>
+  </div>
+</dialog>
+<script>
+const VIEWS=['mailbox','compose','read','seal'];
+function go(name){
+  VIEWS.forEach(v=>{
+    const el=document.getElementById('view-'+v);
+    if(el) el.classList.toggle('active', v===name);
+  });
+  document.querySelectorAll('[data-view]').forEach(b=>{
+    if(b.dataset.view===name) b.setAttribute('aria-current','page');
+    else b.removeAttribute('aria-current');
+  });
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.view)));
+document.querySelectorAll('[data-goto]').forEach(el=>el.addEventListener('click',()=>go(el.dataset.goto)));
+
+document.querySelectorAll('.seg [role=tab]').forEach(t=>{
+  t.addEventListener('click',()=>{
+    document.querySelectorAll('.seg [role=tab]').forEach(x=>x.setAttribute('aria-selected','false'));
+    t.setAttribute('aria-selected','true');
+    const box=t.dataset.box; let n=0;
+    document.querySelectorAll('#letterList .letter').forEach(c=>{
+      const show=c.dataset.box===box;
+      c.hidden=!show; if(show) n++;
+    });
+    document.getElementById('emptyBox').hidden = n>0;
+  });
+});
+
+const bodyEl=document.getElementById('body');
+const countEl=document.getElementById('charCount');
+const ind=document.getElementById('saveInd');
+const indLabel=document.getElementById('saveLabel');
+function updateCount(){
+  if(!bodyEl||!countEl) return;
+  countEl.textContent=bodyEl.value.replace(/\s/g,'').length.toLocaleString('zh-CN')+' 字';
+}
+updateCount();
+let saveTimer=null;
+function scheduleSave(){
+  ind.dataset.state='typing';
+  indLabel.textContent='正在写…';
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(()=>{
+    ind.dataset.state='saving';
+    indLabel.textContent='保存中…';
+    setTimeout(()=>{
+      ind.dataset.state='saved';
+      indLabel.textContent='已保存 '+new Date().toTimeString().slice(0,5);
+    },400);
+  },900);
+}
+if(bodyEl) bodyEl.addEventListener('input',()=>{updateCount();scheduleSave();});
+const subjEl=document.getElementById('subject');
+if(subjEl) subjEl.addEventListener('input',scheduleSave);
+
+document.querySelectorAll('.env').forEach(e=>{
+  e.addEventListener('click',()=>{
+    document.querySelectorAll('.env').forEach(x=>x.setAttribute('aria-checked','false'));
+    e.setAttribute('aria-checked','true');
+  });
+});
+
+let remain=30*60;
+const rc=document.getElementById('recallCount');
+const rb=document.getElementById('recallBar');
+function tick(){
+  if(!rc||!rb) return;
+  const m=String(Math.floor(remain/60)).padStart(2,'0');
+  const s=String(remain%60).padStart(2,'0');
+  rc.textContent=m+':'+s;
+  rb.style.width=(remain/(30*60)*100)+'%';
+  if(remain>0) remain--;
+}
+tick();
+setInterval(()=>{
+  const s=document.getElementById('view-seal');
+  if(s&&s.classList.contains('active')) tick();
+},1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: calc(var(--space-6) - 8px);
+  font-weight: 500;
+  color: var(--ink-900);
+  letter-spacing: 0.06em;
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  background: var(--paper-0);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius-md);
+}
+
+.metaRow {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.metaRow dt {
+  flex: none;
+  width: 5em;
+  font-size: calc(var(--space-3) - 1px);
+  color: var(--ink-300);
+}
+
+.metaRow dd {
+  margin: 0;
+  font-size: calc(var(--space-3) + 1px);
+  color: var(--ink-700);
+}
+
+.hint {
+  margin: 0;
+  font-size: calc(var(--space-3) + 1px);
+  color: var(--ink-300);
+}
+
+.error {
+  margin: 0;
+  font-size: calc(var(--space-3) - 1px);
+  color: var(--state-error);
+}
+
+.loading {
+  margin: 0;
+  padding: var(--space-8);
+  text-align: center;
+  color: var(--ink-300);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.primary {
+  appearance: none;
+  border: 1px solid var(--ink-900);
+  background: var(--ink-900);
+  color: var(--paper-0);
+  font: inherit;
+  font-size: calc(var(--space-3) + 1px);
+  padding: var(--space-2) var(--space-5);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: opacity 160ms var(--ease-slow);
+}
+
+.primary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ghost {
+  appearance: none;
+  border: 1px solid var(--paper-edge);
+  background: transparent;
+  color: var(--ink-500);
+  font: inherit;
+  font-size: calc(var(--space-3) + 1px);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.ghost:hover {
+  border-color: var(--ink-300);
+  color: var(--ink-700);
+}

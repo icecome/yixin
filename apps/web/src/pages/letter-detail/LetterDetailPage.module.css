@@ -1,0 +1,222 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.headMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: calc(var(--space-6) - 6px);
+  font-weight: 500;
+  color: var(--ink-900);
+  letter-spacing: 0.06em;
+}
+
+.subline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.route {
+  font-size: calc(var(--space-3) - 1px);
+  color: var(--ink-500);
+}
+
+.time {
+  font-family: var(--font-mono);
+  font-size: calc(var(--space-3) - 2px);
+  color: var(--ink-300);
+}
+
+.paper {
+  padding: var(--space-6) var(--space-6);
+  background: var(--paper-0);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-paper);
+}
+
+.line {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-serif);
+  font-size: calc(var(--space-4) + 1px);
+  line-height: var(--leading-letter);
+  color: var(--ink-700);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.blank {
+  margin: 0;
+  height: var(--space-3);
+}
+
+.sealedHint,
+.loading {
+  margin: 0;
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--ink-300);
+  font-family: var(--font-serif);
+  letter-spacing: 0.06em;
+}
+
+.openGate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-5);
+  border: 1px dashed var(--paper-edge);
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, var(--paper-1), var(--paper-0));
+}
+
+.openHint {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: calc(var(--space-4) + 1px);
+  color: var(--ink-500);
+  letter-spacing: 0.04em;
+}
+
+.receipt {
+  margin: 0;
+  font-size: calc(var(--space-3) - 1px);
+  color: var(--state-ok);
+}
+
+.recallSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  background: var(--paper-1);
+  border: 1px solid var(--paper-edge);
+  border-radius: var(--radius-md);
+}
+
+.eta {
+  margin: 0;
+  font-size: calc(var(--space-3) - 1px);
+  color: var(--accent-ink);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.primary {
+  appearance: none;
+  border: 1px solid var(--ink-900);
+  background: var(--ink-900);
+  color: var(--paper-0);
+  font: inherit;
+  font-size: calc(var(--space-3) + 1px);
+  padding: var(--space-2) var(--space-5);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: opacity 160ms var(--ease-slow);
+}
+
+.primary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ghost {
+  appearance: none;
+  border: 1px solid var(--paper-edge);
+  background: transparent;
+  color: var(--ink-500);
+  font: inherit;
+  font-size: calc(var(--space-3) + 1px);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.ghost:hover {
+  border-color: var(--ink-300);
+  color: var(--ink-700);
+}
+
+.error {
+  margin: 0;
+  font-size: calc(var(--space-3) - 1px);
+  color: var(--state-error);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--paper-edge);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: calc(var(--space-4) + 1px);
+  font-weight: 500;
+  color: var(--ink-700);
+  letter-spacing: 0.08em;
+}
+
+.emptyEvents {
+  margin: 0;
+  color: var(--ink-300);
+  font-size: calc(var(--space-3) - 1px);
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.timelineItem {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: calc(var(--space-3) - 1px);
+}
+
+.timelineTime {
+  font-family: var(--font-mono);
+  font-size: calc(var(--space-3) - 2px);
+  color: var(--ink-300);
+  flex: none;
+}
+
+.timelineType {
+  color: var(--ink-500);
+  letter-spacing: 0.04em;
+}

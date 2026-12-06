@@ -1,0 +1,95 @@
+.indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: calc(var(--space-3) - 1px);
+  color: var(--ink-300);
+  min-height: calc(var(--space-4) + 2px);
+  transition: color var(--dur-normal) var(--ease-slow);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ink-300);
+  flex: none;
+  transition: background-color var(--dur-normal) var(--ease-slow);
+}
+
+.label {
+  letter-spacing: 0.04em;
+}
+
+.time {
+  font-family: var(--font-mono);
+  font-size: calc(var(--space-3) - 2px);
+  color: var(--ink-300);
+  opacity: 0.8;
+}
+
+.typing .dot {
+  background: var(--state-warn);
+}
+
+.saving .dot {
+  background: var(--accent-ink);
+  animation: pulse 1s var(--ease-slow) infinite;
+}
+
+.saved {
+  color: var(--state-ok);
+}
+
+.saved .dot {
+  background: var(--state-ok);
+}
+
+.saved_local {
+  color: var(--state-warn);
+}
+
+.saved_local .dot {
+  background: var(--state-warn);
+}
+
+.problem {
+  color: var(--state-error);
+}
+
+.problem .dot {
+  background: var(--state-error);
+}
+
+.error {
+  color: var(--state-error);
+  max-width: 32ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-size: calc(var(--space-3) - 1px);
+  color: var(--accent-seal);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@keyframes pulse {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+  100% {
+    opacity: 1;
+  }
+}

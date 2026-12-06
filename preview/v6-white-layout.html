@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>迟素 · 首屏布局 v6（纯白 / 信优先）</title>
+<style>
+:root{
+  --bg:#FFFFFF;
+  --surface:#FAFAFA;
+  --ink:#1A1A1A;
+  --ink-2:#666666;
+  --ink-3:#737373;
+  --ink-4:#999999;
+  --line:#E8E8E8;
+  --line-2:#D4D4D4;
+  --seal:#BC3B2C;
+  --shadow-contact:0 1px 2px rgba(0,0,0,.04);
+  --shadow-lift:0 12px 32px -16px rgba(0,0,0,.10);
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  --serif:"Songti SC","SimSun","Noto Serif SC",serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --rule-h:34px;
+  --dur:280ms;
+  --dur-soft:320ms;
+  --dur-open:480ms;
+  --ease:cubic-bezier(.2,.7,.3,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+button{font-family:inherit}
+.app{min-height:100vh;display:flex;flex-direction:column}
+
+.topbar{max-width:760px;width:100%;margin:0 auto;padding:20px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+.brand{font-family:var(--serif);font-size:20px;letter-spacing:.18em;color:var(--ink)}
+.nav{display:flex;gap:26px}
+.nav button{border:0;background:none;color:var(--ink-3);font-size:14px;cursor:pointer;padding:4px 0;transition:color var(--dur)}
+.nav button:hover{color:var(--ink-2)}
+.nav button[aria-selected="true"]{color:var(--ink)}
+.nav button:focus-visible,.dock button:focus-visible{outline:2px solid var(--ink);outline-offset:4px;border-radius:3px}
+
+.views{flex:1}
+.view{display:none;max-width:760px;margin:0 auto;padding:40px 24px 72px}
+.view.active{display:block;animation:viewIn var(--dur) var(--ease) both}
+@keyframes viewIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.status{max-width:560px;margin:0 auto 36px;font-size:14px;line-height:1.6;color:var(--ink-2)}
+.status b{font-weight:500;color:var(--ink)}
+
+.stage{max-width:560px;margin:0 auto}
+.letter{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:32px 36px 30px;box-shadow:var(--shadow-contact),var(--shadow-lift);overflow:hidden;transition:box-shadow var(--dur)}
+.letter::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--seal);opacity:0;transition:opacity 420ms var(--ease)}
+.letter.is-unread::before{opacity:1}
+.letter-kicker{font-size:12px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:18px}
+.letter-title{font-family:var(--serif);font-size:24px;font-weight:500;line-height:1.4;margin:0 0 18px;color:var(--ink)}
+.letter-teaser{display:grid;grid-template-rows:1fr;transition:grid-template-rows var(--dur-soft) var(--ease),opacity var(--dur-soft) var(--ease),margin var(--dur-soft) var(--ease);margin-bottom:0}
+.letter-teaser>div{overflow:hidden}
+.letter-teaser p{font-family:var(--serif);font-size:16px;line-height:1.85;color:var(--ink-2);margin:0}
+.letter.is-open .letter-teaser{grid-template-rows:0fr;opacity:0}
+
+.letter-open{max-height:0;overflow:hidden;transition:max-height var(--dur-open) var(--ease)}
+.letter-body{font-family:var(--serif);font-size:17px;line-height:var(--rule-h);color:var(--ink);background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 33px,var(--line) 33px,var(--line) var(--rule-h));background-repeat:repeat-y}
+.letter-body p{margin:0}
+.letter-body .gap{height:var(--rule-h)}
+.letter-body:focus{outline:none}
+
+.letter-foot{display:flex;align-items:center;justify-content:space-between;margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+.sign{font-family:var(--serif);font-size:14px;color:var(--ink-3)}
+.wax{width:20px;height:20px;border-radius:50%;background:var(--seal);box-shadow:inset 0 1px 2px rgba(255,255,255,.35),0 2px 6px rgba(188,59,44,.22);transition:opacity 420ms var(--ease),transform 420ms var(--ease)}
+.wax::after{content:"";display:block;width:8px;height:8px;border:1px solid rgba(255,255,255,.62);border-radius:50%;margin:5px auto}
+.letter.is-open .wax{opacity:0;transform:translateY(26px) scale(.6)}
+
+.actions{display:flex;justify-content:center;margin-top:28px}
+.primary{border:1px solid var(--ink);background:var(--ink);color:#fff;font-size:14px;padding:11px 30px;border-radius:22px;cursor:pointer;transition:background var(--dur),transform var(--dur)}
+.primary:hover{background:#333}
+.primary:active{transform:scale(.98)}
+.primary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+
+.secondary{max-width:560px;margin:44px auto 0;border-top:1px solid var(--line)}
+.sec-row{display:flex;align-items:center;gap:12px;padding:15px 2px;border-bottom:1px solid var(--line);font-size:13px;color:var(--ink-2);background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;cursor:pointer;transition:color var(--dur)}
+.sec-row:hover{color:var(--ink)}
+.sec-row .mark{font-family:var(--mono);font-size:12px;color:var(--ink-3);min-width:30px;flex:none}
+.sec-row .txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec-row .arrow{color:var(--ink-4);flex:none}
+
+.compose-card,.id-card{max-width:560px;margin:0 auto;border:1px solid var(--line);border-radius:10px;padding:28px 30px;background:var(--bg);box-shadow:var(--shadow-contact)}
+.field{margin-bottom:22px}
+.field label{display:block;font-size:12px;letter-spacing:.04em;color:var(--ink-3);margin-bottom:8px}
+.field select,.field textarea{width:100%;border:1px solid var(--line-2);border-radius:8px;padding:10px 12px;font-size:14px;color:var(--ink);background:var(--bg);font-family:var(--sans)}
+.field textarea{min-height:180px;line-height:1.8;font-family:var(--serif);font-size:16px;resize:vertical}
+.field select:disabled{background:var(--surface);color:var(--ink-3)}
+.hint{font-size:12px;color:var(--ink-3);margin-top:8px;line-height:1.5}
+.save-indicator{font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:8px}
+.save-indicator i{width:6px;height:6px;border-radius:50%;background:var(--line-2)}
+.save-indicator.saved i{background:var(--ink-3)}
+.id-row{display:flex;justify-content:space-between;gap:20px;padding:14px 0;border-bottom:1px solid var(--line);font-size:14px}
+.id-row:last-child{border-bottom:0}
+.id-row span:first-child{color:var(--ink-3);font-size:13px;flex:none}
+.id-row span:last-child{text-align:right}
+
+.dock{display:none;position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));justify-content:space-around;z-index:10}
+.dock button{border:0;background:none;color:var(--ink-3);font-size:13px;padding:8px 18px;cursor:pointer}
+.dock button[aria-current="page"]{color:var(--ink);font-weight:500}
+
+.demo{position:fixed;right:16px;bottom:16px;z-index:20}
+.demo button{border:1px solid var(--line-2);background:var(--bg);color:var(--ink-2);font-size:12px;padding:8px 14px;border-radius:18px;cursor:pointer;box-shadow:var(--shadow-contact)}
+.demo button::before{content:"DEMO";font-family:var(--mono);font-size:9px;color:var(--ink-3);margin-right:8px;letter-spacing:.06em}
+
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+@media (max-width:640px){
+  .topbar{padding:16px 20px 14px}
+  .nav{display:none}
+  .view{padding:26px 20px 108px}
+  .letter{padding:26px 22px 26px}
+  .letter-title{font-size:22px}
+  .primary{width:100%}
+  .demo{bottom:86px;right:12px}
+  .dock{display:flex}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+@media (prefers-contrast:more){
+  :root{--line:#D4D4D4;--line-2:#B8B8B8;--ink-3:#595959;--ink-4:#737373}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">迟素</div>
+    <nav class="nav" role="tablist" aria-label="主导航">
+      <button type="button" role="tab" id="tab-mailbox" data-view="mailbox" aria-selected="true" aria-controls="view-mailbox">信箱</button>
+      <button type="button" role="tab" id="tab-compose" data-view="compose" aria-selected="false" aria-controls="view-compose" tabindex="-1">写信</button>
+      <button type="button" role="tab" id="tab-identity" data-view="identity" aria-selected="false" aria-controls="view-identity" tabindex="-1">身份</button>
+    </nav>
+  </header>
+
+  <div class="views">
+    <main class="view active" id="view-mailbox" role="tabpanel" aria-labelledby="tab-mailbox" tabindex="0">
+      <p class="status" id="status" aria-live="polite">林深给你写了信 · <b>昨天寄出，还在路上</b></p>
+      <div class="stage">
+        <article class="letter is-unread" id="heroLetter" aria-label="一封信">
+          <div class="letter-kicker">迟素 · 来信</div>
+          <h1 class="letter-title" id="letterTitle">十一月的第一场雨</h1>
+          <div class="letter-teaser" id="teaser">
+            <div><p id="letterPreview">那天我走在下班路上，雨来得毫无预兆。我站在便利店檐下，看雨水顺着招牌往下淌，忽然想起你说过的话……</p></div>
+          </div>
+          <div class="letter-open" id="openBody">
+            <div class="letter-body" id="openInner" tabindex="-1" aria-hidden="true">
+              <p>那天我走在下班路上，雨来得毫无预兆。</p>
+              <p>我站在便利店檐下，看雨水顺着招牌往下淌，忽然想起你说过，喜欢雨落在旧屋瓦上的声音。</p>
+              <p class="gap"></p>
+              <p>后来雨停了，天色暗得很慢。我绕了远路回家，鞋尖湿了一片，却没有急着换掉——好像那样就能把这场雨多留一会儿。</p>
+              <p class="gap"></p>
+              <p>你上次写的那句话，我抄在了笔记本第一页。不是因为写得好，是因为那是我那天读到的唯一一句不着急的话。</p>
+            </div>
+          </div>
+          <div class="letter-foot">
+            <span class="sign" id="sign">落款：林深 · 十一月初</span>
+            <span class="wax" aria-hidden="true"></span>
+          </div>
+        </article>
+        <div class="actions">
+          <button type="button" class="primary" id="openBtn">拆开这封信</button>
+        </div>
+      </div>
+      <div class="secondary">
+        <button type="button" class="sec-row" data-view="compose"><span class="mark">在途</span><span class="txt">给林深的回信 · 还有 6 小时抵达</span><span class="arrow" aria-hidden="true">›</span></button>
+        <button type="button" class="sec-row" data-view="compose"><span class="mark">草稿</span><span class="txt">写给林深 · 上次写到「那天的雪」</span><span class="arrow" aria-hidden="true">›</span></button>
+      </div>
+    </main>
+
+    <main class="view" id="view-compose" role="tabpanel" aria-labelledby="tab-compose" tabindex="0">
+      <p class="status">写一封不着急的信</p>
+      <div class="compose-card">
+        <div class="field">
+          <label for="to">收信人</label>
+          <select id="to" disabled><option>林深</option></select>
+          <div class="hint">草稿阶段可修改，封装后锁定</div>
+        </div>
+        <div class="field">
+          <label for="body">正文</label>
+          <textarea id="body">那天的雪，我到现在还记得。</textarea>
+        </div>
+        <div class="save-indicator saved" id="saveInd"><i aria-hidden="true"></i><span>已保存</span></div>
+      </div>
+    </main>
+
+    <main class="view" id="view-identity" role="tabpanel" aria-labelledby="tab-identity" tabindex="0">
+      <p class="status">你的身份</p>
+      <div class="id-card">
+        <div class="id-row"><span>昵称</span><span>沈也</span></div>
+        <div class="id-row"><span>兴趣</span><span>雨、旧书店、长信</span></div>
+        <div class="id-row"><span>写作自述</span><span>写得慢，是因为想说得准</span></div>
+      </div>
+    </main>
+  </div>
+
+  <nav class="dock" aria-label="主导航">
+    <button type="button" data-view="mailbox" aria-current="page">信箱</button>
+    <button type="button" data-view="compose">写信</button>
+    <button type="button" data-view="identity">身份</button>
+  </nav>
+
+  <div class="demo"><button type="button" id="demoEmpty">演示空态（系统信）</button></div>
+  <p class="vh" id="live" role="status" aria-live="polite"></p>
+</div>
+
+<script>
+(function(){
+  var isEmpty=false, opened=false;
+  var openBody=document.getElementById('openBody');
+  var openInner=document.getElementById('openInner');
+  var letter=document.getElementById('heroLetter');
+  var btn=document.getElementById('openBtn');
+  var statusEl=document.getElementById('status');
+  var title=document.getElementById('letterTitle');
+  var preview=document.getElementById('letterPreview');
+  var sign=document.getElementById('sign');
+  var demoBtn=document.getElementById('demoEmpty');
+  var live=document.getElementById('live');
+
+  function switchView(v){
+    var views=document.querySelectorAll('.view');
+    for(var i=0;i<views.length;i++){
+      views[i].classList.toggle('active',views[i].id==='view-'+v);
+    }
+    var tabs=document.querySelectorAll('.nav button');
+    for(var j=0;j<tabs.length;j++){
+      var on=tabs[j].dataset.view===v;
+      tabs[j].setAttribute('aria-selected',String(on));
+      tabs[j].setAttribute('tabindex',on?'0':'-1');
+    }
+    var docks=document.querySelectorAll('.dock button');
+    for(var d=0;d<docks.length;d++){
+      if(docks[d].dataset.view===v){docks[d].setAttribute('aria-current','page')}
+      else{docks[d].removeAttribute('aria-current')}
+    }
+    window.scrollTo(0,0);
+  }
+  var all=document.querySelectorAll('[data-view]');
+  for(var k=0;k<all.length;k++){
+    all[k].addEventListener('click',function(){switchView(this.dataset.view)});
+  }
+  var tabList=document.querySelectorAll('.nav button');
+  for(var t=0;t<tabList.length;t++){
+    tabList[t].addEventListener('keydown',function(e){
+      var dir=e.key==='ArrowRight'?1:(e.key==='ArrowLeft'?-1:0);
+      if(!dir){return}
+      e.preventDefault();
+      var idx=Array.prototype.indexOf.call(tabList,this);
+      var next=(idx+dir+tabList.length)%tabList.length;
+      switchView(tabList[next].dataset.view);
+      tabList[next].focus();
+    });
+  }
+
+  openBody.addEventListener('transitionend',function(e){
+    if(e.propertyName!=='max-height'){return}
+    openBody.style.maxHeight=opened?'none':'0px';
+  });
+
+  function collapse(){
+    opened=false;
+    openBody.style.maxHeight=openBody.scrollHeight+'px';
+    void openBody.offsetHeight;
+    openBody.style.maxHeight='0px';
+    openInner.setAttribute('aria-hidden','true');
+    letter.classList.remove('is-open');
+    btn.textContent='拆开这封信';
+  }
+
+  btn.addEventListener('click',function(){
+    if(!opened){
+      opened=true;
+      openBody.style.maxHeight=openInner.scrollHeight+'px';
+      openInner.setAttribute('aria-hidden','false');
+      letter.classList.add('is-open');
+      btn.textContent=isEmpty?'开始写第一封信':'回信给林深';
+      live.textContent='信已拆开';
+      window.setTimeout(function(){openInner.focus({preventScroll:true})},120);
+    }else{
+      switchView('compose');
+    }
+  });
+
+  demoBtn.addEventListener('click',function(){
+    isEmpty=!isEmpty;
+    collapse();
+    if(isEmpty){
+      statusEl.innerHTML='有一封迟素写给你的信 · <b>等你拆开</b>';
+      title.textContent='迟素的第一封信';
+      preview.textContent='欢迎来到迟素。这里没有广场，没有推荐，只有一封写给你的信。慢慢读，不着急。';
+      sign.textContent='落款：迟素';
+      demoBtn.textContent='恢复来信演示';
+    }else{
+      statusEl.innerHTML='林深给你写了信 · <b>昨天寄出，还在路上</b>';
+      title.textContent='十一月的第一场雨';
+      preview.textContent='那天我走在下班路上，雨来得毫无预兆。我站在便利店檐下，看雨水顺着招牌往下淌，忽然想起你说过的话……';
+      sign.textContent='落款：林深 · 十一月初';
+      demoBtn.textContent='演示空态（系统信）';
+    }
+  });
+})();
+</script>
+</body>
+</html>

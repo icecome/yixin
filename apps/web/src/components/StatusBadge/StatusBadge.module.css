@@ -1,0 +1,42 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+  height: calc(var(--space-4) + 2px);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: calc(var(--space-3) - 1px);
+  letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--ink-300);
+  border-color: var(--paper-edge);
+  background: var(--paper-1);
+}
+
+.warm {
+  color: var(--accent-seal);
+  border-color: color-mix(in srgb, var(--accent-seal) 30%, transparent);
+  background: color-mix(in srgb, var(--accent-seal) 8%, var(--paper-0));
+}
+
+.transit {
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--accent-ink) 30%, transparent);
+  background: color-mix(in srgb, var(--accent-ink) 8%, var(--paper-0));
+}
+
+.calm {
+  color: var(--state-ok);
+  border-color: color-mix(in srgb, var(--state-ok) 30%, transparent);
+  background: color-mix(in srgb, var(--state-ok) 8%, var(--paper-0));
+}
+
+.warn {
+  color: var(--state-warn);
+  border-color: color-mix(in srgb, var(--state-warn) 34%, transparent);
+  background: color-mix(in srgb, var(--state-warn) 10%, var(--paper-0));
+}

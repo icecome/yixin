@@ -1,0 +1,268 @@
+%% 迟素 Web · F-04~F-07 时序图集（与《增量设计-F04-F07.md》§6 一致）
+%% 渲染：VS Code Markdown Preview Mermaid / mermaid.live（逐个 diagram 拷贝）
+
+%% ==================== 图 1：F-04 草稿自动保存（停输 2s → 刷新恢复） ====================
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as 用户（阿黎）
+    participant W as ComposePage<br/>(React)
+    participant AS as useAutosave<br/>(hook)
+    participant Q as TanStack Query
+    participant H as http.ts
+    participant C as LetterController
+    participant S as LetterService
+    participant SM as LetterStateMachine
+    participant DB as Prisma/SQLite
+
+    U->>W: 在 LetterEditor 输入（onChange）
+    W->>AS: schedule(contentMd, subject)
+    Note over AS: 清空上一次 timer；<br/>setTimeout 2000ms
+    Note over AS: 输入中重复触发 → 持续重置 timer（防抖）
+
+    AS-->>AS: 2000ms 无输入 → 触发 save()
+    AS->>AS: if (!navigator.onLine) → 入 offlineQueue，标记 SAVED_LOCAL
+    AS->>Q: mutate({ id, expectedVersion, contentMd })
+    Q->>H: PATCH /api/v1/letters/:id
+    H->>H: 注入 x-dev-user
+    H->>C: PATCH /letters/:id  {expectedVersion, contentMd}
+    C->>S: updateDraft(id, dto, currentUser)
+    S->>SM: assertTransition(DRAFT, DRAFT, 'PATCH', ctx)
+    SM-->>S: {ok:true}
+    S->>DB: $transaction:<br/>updateMany({where:{id, version:expectedVersion, senderId, status:'DRAFT'},<br/>data:{...patch, version:{increment:1}}})
+    alt count === 1（成功）
+        DB-->>S: 更新后行
+        S->>DB: findUnique(id) 读取最新 + permissions
+        S-->>C: LetterDetail
+        C-->>H: 200 LetterDetail
+        H-->>Q: data
+        Q->>Q: setQueryData(['letter', id], data)
+        Note over Q: 不 invalidate 列表（避免抖动），<br/>仅标记 drafts 列表 stale
+        Q-->>AS: onSuccess
+        AS-->>W: status = SAVED（显示"已保存 · 14:23"）
+    else count === 0（版本冲突/状态已变）
+        DB-->>S: count=0
+        S->>DB: findUnique(id)
+        S-->>C: throw DomainError(VERSION_CONFLICT, {latest})
+        C-->>H: 409 {error:{code:'VERSION_CONFLICT', details:{latest}}}
+        H-->>Q: ApiError
+        Q-->>AS: onError
+        AS-->>W: status = CONFLICT<br/>弹出「另一窗口已保存更新」
+    end
+
+    Note over U,W: ── 用户刷新页面（F5）──
+    U->>W: 刷新
+    W->>Q: useQuery(['letter', id])
+    Q->>H: GET /api/v1/letters/:id
+    H->>C: GET /letters/:id
+    C->>S: getDetail(id, currentUser)
+    S->>DB: findUnique + read_receipts + permissions
+    DB-->>S: letter
+    S-->>C: LetterDetail
+    C-->>W: 200（含 contentMd、version）
+    W->>W: 还原编辑器内容 + version → 100% 恢复
+```
+
+%% ==================== 图 2：F-05 封装确认 + ETA 依据 ====================
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as 用户（阿黎）
+    participant SP as SealPage
+    participant H as http.ts
+    participant C as LetterController
+    participant S as LetterService
+    participant E as LetterEtaService
+    participant SM as LetterStateMachine
+    participant DB as Prisma/SQLite
+
+    U->>SP: 点击「封装信件」（选择信封 LINEN）
+    SP->>H: POST /api/v1/letters/:id/seal {envelopeType, expectedVersion}
+    H->>C: POST /letters/:id/seal
+    C->>S: seal(id, dto, currentUser)
+    S->>SM: assertTransition(DRAFT, SEALED, 'SEAL', ctx)
+    SM-->>S: {ok:true, sideEffects:['WRITE_SNAPSHOT','COMPUTE_ETA']}
+    S->>E: preview(letter)
+    E->>DB: findUnique(Relationship: sender↔recipient)
+    DB-->>E: {stage:'ACQUAINTED'}
+    E->>DB: 读双方 city/country（已在 letter.sender/recipient 上）
+    E->>E: computeEta({stage, sender, recipient, isSystem, now, hourScale})
+    Note over E: classifyDistance → CROSS_PROVINCE(6h)<br/>baseHours=24 → totalHours=30<br/>envelopeType 不参与
+    E-->>S: EtaResult{etaAt, formulaText:'初识 24h + 跨省 6h = 30h', explainLines}
+    S->>DB: $transaction:<br/>1) updateMany({where:{id,version:expectedVersion,status:'DRAFT'}}, data:{status:'SEALED', sealedAt, etaSnapshot, deliveryRuleSnapshot, envelopeType, version+1})<br/>2) create LetterVersion(reason:'SEAL')<br/>3) create LetterEvent(key:'letter:sealed:{id}')
+    DB-->>S: ok
+    S-->>C: {letter: LetterDetail, eta: SealResponse.eta}
+    C-->>H: 200 {letter, eta}
+    H-->>SP: data
+    SP->>SP: 渲染 EtaBreakdown（formulaText + explainLines）<br/>+ EnvelopePicker 说明「信封不影响送达时间」<br/>+ 「30 分钟内可撤回」提示
+    SP-->>U: 显示确认页：预计 12月5日 17:00 送达<br/>依据：初识 24h + 跨省 6h = 30h
+
+    U->>SP: 点击「返回修改」
+    SP->>H: POST /letters/:id/unseal {}
+    H->>C: POST /letters/:id/unseal
+    C->>S: unseal(id, currentUser)
+    S->>DB: updateMany({where:{id,status:'SEALED'}}, data:{status:'DRAFT', etaSnapshot:null, version+1})
+    S-->>C: LetterDetail
+    C-->>SP: 200
+```
+
+%% ==================== 图 3：F-06 寄送 → 延迟投递 → 30min 撤回 ====================
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as 寄件人（阿黎）
+    participant SP as SealPage
+    participant C as LetterController
+    participant S as LetterService
+    participant D as DeliveryService<br/>advanceDelivery
+    participant P as DeliveryPoller<br/>(1s)
+    participant CP as DeliveryCompensator<br/>(60s)
+    participant DB as Prisma/SQLite
+
+    rect rgb(240,246,255)
+    Note over U,DB: ① 寄出
+    U->>SP: 点击「寄出」
+    SP->>C: POST /letters/:id/send {expectedVersion}
+    C->>S: send(id, dto, currentUser)
+    S->>DB: $transaction: updateMany(status SEALED→SENT, sentAt=now,<br/>recallDeadlineAt=sentAt+30min) + upsert DeliveryJob(runAt=etaAt, PENDING)<br/>+ LetterEvent('letter:sent')
+    DB-->>S: ok
+    S-->>C: {letter, delivery:{recallCountdownSeconds:1800}}
+    C-->>SP: 200
+    S->>P: wake()  // 立即扫一次，减少 1s 延迟
+    end
+
+    rect rgb(245,255,245)
+    Note over P,DB: ② 到期投递（快轨 poller）
+    loop 每 1000ms
+        P->>DB: findMany({status:'PENDING', runAt<=now, take:20})
+        alt 有到期 job
+            P->>D: advanceDelivery(letterId)  × N
+            D->>DB: updateMany(job {id,status:'PENDING'} → ACTIVE) — 抢锁
+            alt count===1（抢到）
+                D->>DB: updateMany(letter SENT→IN_TRANSIT, inTransitAt)<br/>+ LetterEvent('delivery:transit:{id}')
+                D->>DB: if (etaAt<=now) → updateMany(IN_TRANSIT→DELIVERED)<br/>+ job DONE + LetterEvent('delivery:delivered:{id}')
+                D-->>P: {action:'delivered'|'in_transit'}
+            else count===0（被另一轨道抢走）
+                D-->>P: {action:'contended'}
+            end
+        end
+    end
+    end
+
+    rect rgb(255,250,240)
+    Note over CP,DB: ③ 兜底（补偿扫描，停掉 poller 也能送达）
+    loop 每 COMPENSATION_INTERVAL_MS（默认 60000）
+        CP->>DB: findMany({status:'PENDING', runAt<=now, take:500})
+        CP->>D: advanceDelivery(letterId)（**同一函数**）
+        D->>DB: 幂等推进（同上）
+        CP->>CP: 记录 compensateHit 计数（可观测金丝雀）
+        CP->>DB: findMany({status:'ACTIVE', lockedAt<now-5min}) → 重置 PENDING（卡死恢复）
+    end
+    end
+
+    rect rgb(255,240,240)
+    Note over U,DB: ④ 撤回（30min 内，与投递同帧竞争）
+    U->>SP: 点击「撤回」（canRecall=true）
+    SP->>C: POST /letters/:id/recall {}
+    C->>S: recall(id, currentUser)
+    S->>S: 判定顺序 1→6（§4.2）
+    alt 已拆阅
+        S-->>C: 409 INVALID_STATE_TRANSITION "对方已拆阅，无法撤回"
+    else 已送达未拆阅
+        S-->>C: 409 INVALID_STATE_TRANSITION "信件已送达，无法撤回"
+    else 超时
+        S-->>C: 409 RECALL_WINDOW_EXPIRED "已超过30分钟，信件已在途中"
+    else 可撤回
+        S->>DB: $transaction:<br/>1) updateMany(letter {id, status∈{SENT,IN_TRANSIT}, openedAt:null, deliveredAt:null} → RECALLED, recalledAt, version+1)<br/>2) updateMany(job {letterId, status∈{PENDING,ACTIVE}} → CANCELLED)<br/>3) create LetterVersion(RECALL_RESTORE)<br/>4) create LetterEvent('letter:recalled:{id}')
+        alt 任一步 count===0（并发已被投递推进）
+            DB-->>S: 回滚
+            S->>S: 重读状态，重判一次 → 返回对应事实码（"已送达"/"已拆阅"）
+            S-->>C: 409 INVALID_STATE_TRANSITION
+        else 全部 count===1
+            DB-->>S: ok
+            S-->>C: 200 {letter(RECALLED), restoredDraftVersion, message}
+        end
+    end
+    C-->>SP: 响应
+    SP->>SP: 409 时 1s 内隐藏撤回按钮 + toast 文案
+    end
+
+    Note over D,DB: 撤回后若 poller/补偿仍扫到该 job：<br/>job.status===CANCELLED → advanceDelivery 立即 noop（双保险，无"半撤回"）
+```
+
+%% ==================== 图 4：F-07 拆阅（回执幂等）→ 带引用回信 ====================
+```mermaid
+sequenceDiagram
+    autonumber
+    actor R as 收件人（小博）
+    participant LD as LetterDetailPage
+    participant C as LetterController
+    participant S as LetterService
+    participant RS as LetterReceiptService
+    participant TH as thread API
+    participant DB as Prisma/SQLite
+
+    rect rgb(240,246,255)
+    Note over R,DB: ① 收信箱发现新信 → 拆阅
+    R->>LD: 进入 /letters/:id（从 inbox 列表点入）
+    LD->>C: GET /letters/:id
+    C->>S: getDetail(id, me)
+    S->>DB: findUnique + receipts
+    S-->>C: LetterDetail{permissions.canOpen=true}
+    LD->>LD: 显示「拆开信封」按钮 / 折叠态正文
+    R->>LD: 点击「拆开」
+    LD->>C: POST /letters/:id/open {}
+    C->>RS: open(id, me)
+    RS->>DB: findUnique(letter) → 校验 recipientId===me && deliveredAt!=null
+    RS->>DB: createMany(read_receipts, [{letterId, readerId:me, openedAt:now}], skipDuplicates:true)
+    Note over RS,DB: ★ uq_read_receipt 唯一约束保证幂等
+    alt letter.openedAt == null（首次）
+        RS->>DB: updateMany({where:{id, openedAt:null}}, data:{openedAt:now, status:'OPENED', version+1})
+        RS->>DB: create LetterEvent('letter:opened:{id}')
+        RS-->>C: {receipt:{isFirstOpen:true}, letter}
+    else openedAt 已有值（重复 open）
+        RS-->>C: {receipt:{isFirstOpen:false, openedAt:首次时间}, letter}
+        Note over RS: 不写事件、不改状态 → 严格幂等
+    end
+    C-->>LD: 200
+    LD->>LD: 展开正文 + 显示「回信」按钮
+    end
+
+    rect rgb(245,255,245)
+    Note over R,DB: ② 对话串
+    LD->>C: GET /letters/:id/thread
+    C->>TH: getThread(rootLetterId, me)
+    TH->>DB: findMany({rootLetterId, 含当前用户})
+    alt items.length === 1
+        TH-->>LD: 200 {items:[self]}
+        LD->>LD: 渲染 EmptyState「还没有回信，写一封回信吧」
+    else items.length > 1
+        TH-->>LD: 200 {items:[...], myRole}
+        LD->>LD: 渲染 ThreadStrip（按 createdAt 升序卡片）
+    end
+    end
+
+    rect rgb(255,250,240)
+    Note over R,DB: ③ 带引用回信
+    R->>LD: 选中段落 → 点击「引用回信」
+    LD->>C: POST /letters/:id/reply {quotedExcerpt, contentMd:''}
+    C->>S: reply(id, dto, me)
+    S->>DB: 校验 openedAt!=null（否则 409 "请先拆阅来信再回信"）
+    S->>S: 生成引用模板："> 最近读到一句话……\n\n"
+    S->>DB: create Letter{senderId:me, recipientId:原.senderId,<br/>replyToId:原.id, rootLetterId:原.root ?? 原.id,<br/>subject:'Re: ...', status:'DRAFT'}
+    S->>DB: create LetterEvent('letter:reply_drafted:{newId}')
+    S-->>C: 201 {letter(草稿), sourceLetterId, threadId}
+    C-->>LD: 201
+    LD->>LD: 跳转 /compose?draft=<newId>
+    Note over LD: 编辑器内 QuoteBlock 组件默认折叠，<br/>点击「展开引用」显示原文片段
+    end
+
+    rect rgb(255,240,240)
+    Note over R,DB: ④ 回信寄出后 → 原信推进 REPLIED
+    R->>C: POST /letters/:replyId/send {}
+    C->>S: send(replyId, me)
+    S->>DB: $transaction: 回信 SEALED→SENT + job<br/>+ 原信 DELIVERED/OPENED→REPLIED, repliedAt<br/>+ LetterEvent('letter:replied:{原id}')
+    S-->>C: 200
+    end
+```
+

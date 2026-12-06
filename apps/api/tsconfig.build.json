@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "./dist",
+    "types": ["node"],
+    "declaration": false,
+    "noEmitOnError": true,
+    "paths": {
+      "@/*": ["src/*"],
+      "@chisu/shared-types": ["../../packages/shared-types/dist/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "src/**/__tests__/**",
+    "src/**/*.spec.ts",
+    "src/**/*.e2e-spec.ts",
+    "src/test-utils/**"
+  ]
+}

@@ -1,0 +1,42 @@
+/* UserSwitcher.module.css
+ * 尺寸与字级由 tokens.css 派生，这里通过 calc 保持"4px 网格"一致性。
+ */
+.switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.caption {
+  font-size: calc(var(--space-3) + 1px);
+  color: var(--ink-300);
+  letter-spacing: 0.08em;
+}
+
+.chip {
+  appearance: none;
+  border: 1px solid var(--paper-edge);
+  background: var(--paper-0);
+  color: var(--ink-500);
+  font: inherit;
+  font-size: calc(var(--space-3) + 1px);
+  padding: var(--space-1) var(--space-3);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.chip:hover {
+  border-color: var(--ink-300);
+  color: var(--ink-700);
+}
+
+.active {
+  background: var(--ink-700);
+  border-color: var(--ink-700);
+  color: var(--paper-0);
+}
+
+.active:hover {
+  color: var(--paper-0);
+}

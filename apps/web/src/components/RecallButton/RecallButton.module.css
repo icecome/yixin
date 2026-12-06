@@ -1,0 +1,50 @@
+.wrapper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.button {
+  appearance: none;
+  border: 1px solid var(--state-warn);
+  background: transparent;
+  color: var(--state-warn);
+  font: inherit;
+  font-size: calc(var(--space-3) + 1px);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-slow), color 160ms var(--ease-slow);
+}
+
+.button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--state-warn) 10%, var(--paper-0));
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.countdown {
+  font-family: var(--font-mono);
+  font-size: calc(var(--space-3) + 1px);
+  color: var(--state-warn);
+  letter-spacing: 0.04em;
+}
+
+.disabled {
+  font-size: calc(var(--space-3) + 1px);
+  color: var(--ink-300);
+}
+
+.error {
+  font-size: calc(var(--space-3) - 1px);
+  color: var(--state-error);
+}
+
+.success {
+  font-size: calc(var(--space-3) - 1px);
+  color: var(--state-ok);
+}

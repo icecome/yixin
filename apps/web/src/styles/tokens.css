@@ -1,0 +1,46 @@
+/* apps/web/src/styles/tokens.css —— 唯一主题真源，组件不得硬编码颜色 */
+:root {
+  /* 纸 —— 底色层次（由浅到深） */
+  --paper-0: #fdfcf8;
+  --paper-1: #f7f4ec;
+  --paper-2: #efeade;
+  --paper-edge: #e0d9c8;
+
+  /* 墨 —— 文字层级 */
+  --ink-900: #1f1c18;
+  --ink-700: #3d3833;
+  --ink-500: #6b635a;
+  --ink-300: #a39a8e;
+
+  /* 留白 —— 间距刻度 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-8: 48px;
+  --space-10: 64px;
+
+  /* 语义色 */
+  --accent-seal: #a8452f;
+  --accent-ink: #2f4858;
+  --state-ok: #4a6b4a;
+  --state-warn: #a8802f;
+  --state-error: #a8452f;
+
+  /* 形状与动效 */
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --shadow-paper: 0 1px 2px rgba(31, 28, 24, 0.06), 0 6px 16px rgba(31, 28, 24, 0.05);
+  --ease-slow: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --dur-normal: 240ms;
+  --dur-slow: 480ms;
+
+  /* 字体 */
+  --font-serif: 'Songti SC', 'Source Han Serif SC', Georgia, serif;
+  --font-sans: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --leading-letter: 1.9;
+  --max-letter-width: 68ch;
+}

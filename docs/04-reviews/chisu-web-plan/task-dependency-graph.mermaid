@@ -1,0 +1,25 @@
+%% 迟素 Web · 任务依赖图（与《增量设计-F04-F07.md》§7 一致）
+
+```mermaid
+graph TD
+    T01["T01 基础设施<br/>+ shared-types 契约<br/>(0.5~1d)"]
+    T02["T02 Prisma schema<br/>+ 迁移 + 种子<br/>(0.5~1d)"]
+    T03["T03 Letter 模块<br/>状态机/ETA/seal/send/<br/>recall/open/reply<br/>(2~3d)"]
+    T04["T04 Delivery 模块<br/>advanceDelivery/poller/<br/>补偿/dev 接口<br/>(1.5~2.5d)"]
+    T05["T05 Web 前端<br/>4 页面 + 11 组件<br/>+ E2E 脚本<br/>(3~4d)"]
+
+    T01 --> T02
+    T02 --> T03
+    T02 --> T04
+    T01 --> T05
+    T03 --> T05
+    T04 --> T05
+
+    T03 -.->|联调需 send 建 job| T04
+
+    style T01 fill:#e8f4ff
+    style T02 fill:#e8f4ff
+    style T03 fill:#fff4e8
+    style T04 fill:#fff4e8
+    style T05 fill:#e8ffe8
+```
