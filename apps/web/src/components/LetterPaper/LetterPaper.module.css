@@ -1,60 +1,91 @@
-/* LetterPaper：仿古信纸（预设样式 + 分页）。
+/* LetterPaper：预览信纸（分页 + 成品信息）
  *
- * 尺寸与界栏间距由内联 CSS 变量下发（见 LetterPaper.tsx）：
- *   --sheet-width / --sheet-height  纸张尺寸
- *   --sheet-pad-x / --sheet-pad-y   内容区内边距
- *   --rule-pitch                    界栏间距（= 内容区尺寸 / 行数，与字号无关）
- *   --rule-color                    界栏颜色（朱砂红 / 墨黑）
- *   --sheet-bg                      纸面底色
+ * 纸张参数由 LetterPaper.tsx 内联下发：
+ *   --sheet-width / --sheet-height   纸面尺寸（已取整到整数行）
+ *   --sheet-pad-x / --sheet-pad-y    内容区留白
+ *   --rule-pitch                     行距 / 列宽
+ *   --rule-color                     边框与界栏线颜色
+ *   --sheet-bg                       纸面底色
+ *   --letter-body-size               正文字号
  *
- * ═══ 界栏为什么对齐 ═══
- * 界栏画在 ::after 上，inset 与 padding 完全相等，且 body 的 padding 为 0，
- * 所以网格起点 = 文字起点。间距 --rule-pitch 是固定值（纸张行数决定），
- * 文字行高也必须是同一个值，否则会累积错位。
+ * 界栏与写作页完全一致：线落在每行行距的末 1px，文字行高等于行距，
+ * 第 N 行文字永远在第 N 条界栏内。
  */
+
 .frame {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-6);
-  border-radius: var(--radius-md);
-  background: var(--paper-mat);
+  gap: var(--space-1);
+  min-width: 0;
+  height: 100%;
+  /* 纸张吃满可用高度，翻页器贴到底部——预览要占满整屏 */
+  justify-content: flex-start;
 }
 
-/* ── 纸张本体 ── */
-.paper,
-.paperVertical {
+/* 纸张槽位：flex:1 吃掉翻页器之外的全部高度 */
+.slot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+}
+
+/* ── 纸面：边框 + 界栏线 ── */
+.paper {
   position: relative;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   width: var(--sheet-width);
   height: var(--sheet-height);
-  padding: var(--sheet-pad-y) var(--sheet-pad-x);
+  /* 框线内缩：纸边留一圈白，框线画在纸上而不是裁切边缘——
+   * 真实信笺的框线从不在纸边，印刷也要留白边。
+   * 实现方式：纸面自身只做底色，框线交给 ::before 的 inset。 */
+  /* 内容从框线内侧起排：内边距 = 框线内缩 + 纸面留白 */
+  /* 内容正好填满框内：内边距 = 框线内缩 + 框线宽度 */
+  padding: calc(var(--frame-inset-y) + var(--frame-width)) calc(var(--frame-inset-x) + var(--frame-width));
   overflow: hidden;
   background-color: var(--sheet-bg);
-  /* 外框：单线 4px，与传统信笺一致 */
-  border: 4px solid var(--rule-color);
   box-shadow:
-    0 1px 2px color-mix(in srgb, #000 10%, transparent),
-    0 12px 32px color-mix(in srgb, #000 12%, transparent);
+    0 1px 2px color-mix(in srgb, #000 8%, transparent),
+    0 10px 28px color-mix(in srgb, #000 10%, transparent);
 }
 
-/* 双线外框：内嵌细线 */
-.frameDouble::before {
+/* 外框：内缩一圈，不与纸边重合。
+ * 外框比界栏粗（信笺惯例），并与界栏线首尾相接——参考项目的做法。
+ * 双线：外框内侧再加一条细线，间距 4px。 */
+.paper::before {
   content: '';
   position: absolute;
-  inset: 6px;
-  border: 1.5px solid var(--rule-color);
-  opacity: 0.7;
+  inset: var(--frame-inset-y) var(--frame-inset-x);
+  border: var(--frame-width) solid var(--rule-color);
   pointer-events: none;
 }
 
-/* 界栏（横排）：横线，间距 = 行距 */
-.paper::after,
-.paperVertical::after {
+.paper[data-frame='double']::before {
+  box-shadow: inset 0 0 0 1px var(--rule-color);
+  outline: 1px solid var(--rule-color);
+  outline-offset: 4px;
+}
+
+/* 界栏：横排为横线，间距 = 行距，线落在每行行距的末 1px */
+.paper::after {
   content: '';
   position: absolute;
-  inset: var(--sheet-pad-y) var(--sheet-pad-x);
+  /* 界栏从框线内边缘起、到框线内边缘止——与框线首尾相接。
+   * 真实信笺的行线是贯穿框内的，不会在框线前留一截空白。
+   * 文字起点由 padding 决定（padY 是行距整数倍，落在某条线之后）。 */
+  top: calc(var(--frame-inset-y) + var(--frame-width));
+  right: calc(var(--frame-inset-x) + var(--frame-width));
+  bottom: auto;
+  left: calc(var(--frame-inset-x) + var(--frame-width));
+  /* 只画「内部行边界」：高度 = (行数 − 1) × 行距。
+   * 顶部与底部由外框自己充当边界，若从这里再画一条，
+   * 会紧贴框线内侧多出一条几乎重叠的线。 */
+  height: calc(var(--rule-extent) - var(--rule-pitch));
   pointer-events: none;
   background-image: repeating-linear-gradient(
     to bottom,
@@ -66,57 +97,42 @@
   opacity: 0.55;
 }
 
-/* 界栏（竖排）：竖线，间距 = 列宽 = 行距 */
-.paperVertical {
-  writing-mode: vertical-rl;
-}
-
-.paperVertical::after {
-  background-image: repeating-linear-gradient(
-    to left,
-    transparent 0,
-    transparent calc(var(--rule-pitch) - 1px),
-    var(--rule-color) calc(var(--rule-pitch) - 1px),
-    var(--rule-color) var(--rule-pitch)
-  );
-}
-
-/* 空白笺：无界栏，只留外框 */
-.noLines::after {
-  display: none;
-}
-
 /* 内容层叠在界栏之上 */
-.paper > *,
-.paperVertical > * {
+.paper > * {
   position: relative;
   z-index: 1;
 }
 
-/* ── 内容 ── */
+/* ── 标题：占第一行（竖排为右起首列） ── */
 .title {
+  flex-shrink: 0;
   margin: 0;
+  height: var(--rule-pitch);
   font-family: var(--font-letter);
-  font-size: var(--font-letter-title);
+  font-size: var(--letter-body-size);
+  font-weight: var(--font-weight-bold);
   line-height: var(--rule-pitch);
   color: var(--text-primary);
   text-align: center;
 }
 
-.paperVertical .title {
-  text-align: start;
-}
-
+/* ── 正文 ── */
 .body {
+  /* 与写作页一致：宽高都取整数倍，避免末行被截断、末字被挤到下一行 */
+  width: var(--body-width);
+  height: var(--body-height);
+  overflow: hidden;
   font-family: var(--font-letter);
-  font-size: var(--font-letter-body);
-  /* 行高必须等于界栏间距，否则每行累积错位 */
+  font-size: var(--letter-body-size);
+  /* 行高必须等于行距，否则界栏与文字累积错位 */
   line-height: var(--rule-pitch);
+  text-align: justify;
+  text-justify: inter-character;
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
-/* 段落零 margin：保持与界栏的行高节奏一致 */
+/* 段落零 margin：保持与行距的节奏一致 */
 .body p {
   margin: 0;
 }
@@ -129,23 +145,10 @@
   opacity: 0.85;
 }
 
-.paperVertical .body blockquote {
-  padding-left: 0;
-  padding-right: var(--space-3);
-  border-left: 0;
-  border-right: 2px solid var(--rule-color);
-}
-
 .body ul,
 .body ol {
   margin: 0;
   padding-left: var(--space-6);
-}
-
-.paperVertical .body ul,
-.paperVertical .body ol {
-  padding-left: 0;
-  padding-bottom: var(--space-4);
 }
 
 .body img {
@@ -153,7 +156,7 @@
   height: auto;
 }
 
-/* ── 落款与页脚 ── */
+/* ── 落款与页脚（最后一页）── */
 .attachments {
   display: flex;
   gap: var(--space-2);
@@ -175,14 +178,10 @@
   text-align: right;
 }
 
-.paperVertical .closing {
-  text-align: start;
-}
-
 .signature {
   margin: 0;
   font-family: var(--font-letter);
-  font-size: var(--font-letter-body);
+  font-size: var(--letter-body-size);
   line-height: var(--rule-pitch);
   color: var(--text-primary);
 }
@@ -204,28 +203,21 @@
 /* 最后一页的落款区：绝对定位到内容区底部，不挤占正文行 */
 .lastPage {
   position: absolute;
-  right: var(--sheet-pad-x);
-  bottom: var(--sheet-pad-y);
-  left: var(--sheet-pad-x);
+  right: calc(var(--frame-inset-x) + var(--frame-width));
+  bottom: calc(var(--frame-inset-y) + var(--frame-width));
+  left: calc(var(--frame-inset-x) + var(--frame-width));
   z-index: 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
 }
 
-.paperVertical .lastPage {
-  top: var(--sheet-pad-y);
-  right: auto;
-  bottom: var(--sheet-pad-y);
-  left: var(--sheet-pad-x);
-  width: auto;
-}
-
-/* ── 翻页 ── */
+/* ── 翻页：紧贴纸张下方，作为整块的底部边界 ── */
 .pager {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
+  flex-shrink: 0;
 }
 
 .pagerButton {
@@ -258,16 +250,68 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 767px) {
-  .frame {
-    padding: var(--space-3);
-  }
+/* ═══ 竖排 ═══ */
+:global(html[data-letter-layout='vertical']) .paper {
+  flex-direction: row-reverse;
+}
 
-  .paper,
-  .paperVertical {
-    width: 100%;
-    max-width: var(--sheet-width);
-    height: auto;
-    min-height: 28rem;
-  }
+:global(html[data-letter-layout='vertical']) .paper::after {
+  /* 竖排自右向左排：界栏锚在右缘，与框线首尾相接 */
+  top: calc(var(--frame-inset-y) + var(--frame-width));
+  right: calc(var(--frame-inset-x) + var(--frame-width));
+  bottom: calc(var(--frame-inset-y) + var(--frame-width));
+  left: auto;
+  /* 竖排同理：只画内部列边界，宽度 = (列数 − 1) × 列宽 */
+  width: calc(var(--rule-extent) - var(--rule-pitch));
+  height: auto;
+  background-image: repeating-linear-gradient(
+    to left,
+    transparent 0,
+    transparent calc(var(--rule-pitch) - 1px),
+    var(--rule-color) calc(var(--rule-pitch) - 1px),
+    var(--rule-color) var(--rule-pitch)
+  );
+}
+
+:global(html[data-letter-layout='vertical']) .title {
+  width: var(--rule-pitch);
+  flex-shrink: 0;
+  writing-mode: vertical-rl;
+  text-align: start;
+}
+
+:global(html[data-letter-layout='vertical']) .body {
+  writing-mode: vertical-rl;
+  /* 竖排：宽度 = 列数 × 列宽，高度 = 每列字数 × 步进（都要取整） */
+  flex: 0 0 auto;
+  width: var(--body-width);
+  height: var(--body-height);
+  min-width: 0;
+  max-height: 100%;
+}
+
+:global(html[data-letter-layout='vertical']) .body blockquote {
+  padding-left: 0;
+  padding-right: var(--space-3);
+  border-left: 0;
+  border-right: 2px solid var(--rule-color);
+}
+
+:global(html[data-letter-layout='vertical']) .body ul,
+:global(html[data-letter-layout='vertical']) .body ol {
+  padding-left: 0;
+  padding-bottom: var(--space-4);
+}
+
+:global(html[data-letter-layout='vertical']) .closing {
+  text-align: start;
+}
+
+:global(html[data-letter-layout='vertical']) .lastPage {
+  top: calc(var(--frame-inset-y) + var(--frame-width));
+  right: auto;
+  bottom: calc(var(--frame-inset-y) + var(--frame-width));
+  left: calc(var(--frame-inset-x) + var(--frame-width));
+  width: auto;
+  writing-mode: vertical-rl;
 }

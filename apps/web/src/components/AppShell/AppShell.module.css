@@ -117,11 +117,59 @@
   width: 100%;
   max-width: 1200px;
   margin: 0 auto;
-  padding: var(--space-6) var(--space-6) var(--space-10);
+  /* 底部留白从 64 收到 48：写信页要把纸张底边对齐到「视口 - 页脚」，
+   * 过大留白会把纸张压矮，观感上像是纸没铺满。 */
+  padding: var(--space-6) var(--space-6) var(--space-8);
+}
+
+/*
+ * 出血主内容区：首页动画要占满可视区。
+ *
+ * 只去掉最大宽度与内边距，不加负边距 —— 负边距会把滚动条宽度算进 100vw，
+ * 在 Windows 与 macOS 上分别偏出几像素，横向出现滚动条。
+ */
+/*
+ * 整屏页面骨架：主内容区吃满剩余高度，页面本身不滚动。
+ * 写信页靠它把「一屏一页信纸」变成纯 CSS 事实，不再用 JS 反复测高。
+ */
+.shellFill {
+  /* 锁死一屏：整屏页面（写信页）不滚动，纸张按剩余高度定尺寸。
+   * 页脚在 fill 模式不渲染，等于被推到视口之外——用户要的正是这个效果。 */
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: transparent;
+}
+
+.mainFill {
+  /* 固定为「视口 − 顶栏」：页面内部据此分配高度。
+   * 用 height 而不是 min-height —— min-height 会被内容撑破，
+   * 纸张就跟着无限长高，分页器被顶到视口外。
+   * box-sizing: border-box 让内边距算进这个高度，页面总高才恰好等于视口。 */
+  box-sizing: border-box;
+  height: calc(100vh - 64px);
+  /* min-height: 0 是关键：flex 项默认 min-height:auto，
+   * 内容一旦比容器高，主区就会被撑开、页脚重新回到视口内。 */
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* 垂直内边距收到 12：整屏页面的高度全部让给纸张与翻页器 */
+  padding: var(--space-3) var(--space-6);
+}
+
+.mainBleed {
+  flex: 1;
+  width: 100%;
+  margin: 0;
+  padding: 0;
 }
 
 .footer {
-  padding: var(--space-5) var(--space-6);
+  /* 页脚从 24/32 收到 12/32：它只承载一行品牌信息，
+   * 收窄后写信页能把纸张底边压到更接近视口底部。 */
+  padding: var(--space-3) var(--space-6);
   border-top: 1px solid var(--border);
   color: var(--text-secondary);
   font-size: var(--font-size-sm);

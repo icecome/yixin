@@ -49,6 +49,20 @@ export function useTheme() {
     useEffect(() => {
         applyTheme(theme);
     }, [theme]);
+    // 跟随系统：仅在用户没有手动选择过主题时生效。
+    // 手动切换过一次后，localStorage 有值，这里就不再覆盖用户选择。
+    useEffect(() => {
+        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function')
+            return;
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        const onChange = (event) => {
+            if (readStoredTheme() !== null)
+                return;
+            setThemeState(event.matches ? 'dark' : 'light');
+        };
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+    }, []);
     const setTheme = useCallback((next) => {
         setThemeState(next);
     }, []);

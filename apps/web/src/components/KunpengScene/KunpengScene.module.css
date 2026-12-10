@@ -1,0 +1,87 @@
+/*
+ * 首页舞台样式。
+ *
+ * 颜色不写死：全部以 `--scene-*` 变量下发。明暗主题各自一套，
+ * 渲染器通过 getComputedStyle 读取，所以这里改配色不需要改任何 TS 代码。
+ *
+ * 舞台只承载动画：标题、按钮、文案由外部通过 `overlay` 注入，
+ * 不传时整屏就是动画本身。
+ */
+
+.stage {
+  /* 暗色优先：这段动画本身就是夜色海面。 */
+  --scene-sky-top: #0b0b12;
+  --scene-sky-bottom: #171326;
+  --scene-sea: #101019;
+  --scene-ink: #e7e1f2;
+  --scene-glow: #c9ade0;
+  --scene-foam: #f2edfa;
+
+  position: relative;
+  width: 100%;
+  /* 扣掉顶栏高度，让动画正好占满剩余可视区。 */
+  min-height: calc(100vh - 64px);
+  overflow: hidden;
+  background: var(--scene-sky-top);
+  isolation: isolate;
+}
+
+/* 亮色主题：换成「宣纸上的墨」，避免整块深色与站内浅色界面割裂。 */
+:global(html[data-theme='light']) .stage {
+  --scene-sky-top: #ececec;
+  --scene-sky-bottom: #e2e2e6;
+  --scene-sea: #d8d8de;
+  --scene-ink: #3a3348;
+  --scene-glow: #6d4c7d;
+  --scene-foam: #6d4c7d;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/*
+ * 可选叠加层：仅当外部传入 `overlay` 且动画播完后挂载。
+ * 本轮首页不传，因此这条样式当前不会被使用；
+ * 保留它是为了让「以后要加文案」只改外部调用，不动动画组件。
+ */
+.overlay {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-10) var(--space-6);
+  text-align: center;
+  background: linear-gradient(
+    to bottom,
+    transparent 0,
+    color-mix(in srgb, var(--scene-sky-top) 82%, transparent) 32%,
+    var(--scene-sky-top) 100%
+  );
+  animation: overlay-in 900ms var(--ease-out) both;
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 767px) {
+  .stage {
+    min-height: calc(100vh - 56px);
+  }
+}

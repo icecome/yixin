@@ -27,7 +27,7 @@ describe('LetterComposer', () => {
     expect(screen.getByRole('toolbar', { name: '正文编辑工具栏' })).toBeDefined();
     expect(document.getElementById('letter-title')).not.toBeNull();
     expect(screen.getByRole('textbox', { name: '信件正文' })).toBeDefined();
-    expect(screen.getByText('0 字')).toBeDefined();
+    expect(screen.getByText(/^0 字/)).toBeDefined();
   });
 
   it('工具栏渲染 8 个按钮，均为可访问名称', () => {

@@ -6,7 +6,7 @@
  * - 本文件服务公共发信、编号查信与邮箱往来视图。
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { http } from '../../lib/http';
+import { API_BASE, http } from '../../lib/http';
 /** 公共发信（匿名与注册共用；注册态由 http 层自动带 token）。 */
 export function useCreatePublicLetter() {
     const client = useQueryClient();
@@ -14,6 +14,54 @@ export function useCreatePublicLetter() {
         mutationFn: (body) => http.post('/public/letters', body),
         onSuccess: () => {
             void client.invalidateQueries({ queryKey: ['me', 'letters'] });
+        },
+    });
+}
+/**
+ * 上传一张图片附件。
+ *
+ * 走 FormData 而不是 JSON：图片是二进制，base64 内联会让请求体膨胀 33% 且无法流式。
+ * 不使用 http.post（它固定 JSON 序列化），直接 fetch。
+ */
+export function useUploadAttachment() {
+    return useMutation({
+        mutationFn: async (file) => {
+            const form = new FormData();
+            form.append('file', file);
+            const response = await fetch(`${API_BASE}/public/attachments`, {
+                method: 'POST',
+                body: form,
+            });
+            if (!response.ok) {
+                // 服务端错误体是 { error: { code, message, requestId, details } }；
+                // 解析失败时回落到通用文案，不让上传失败变成无提示。
+                const fallback = {
+                    error: {
+                        code: 'VALIDATION_ERROR',
+                        message: '图片上传失败，请重试',
+                        requestId: '',
+                        details: {},
+                    },
+                    isNetworkError: false,
+                    httpStatus: response.status,
+                };
+                try {
+                    const body = (await response.json());
+                    if (body.error !== undefined && typeof body.error.message === 'string') {
+                        throw {
+                            error: { ...fallback.error, ...body.error, message: body.error.message },
+                            isNetworkError: false,
+                            httpStatus: response.status,
+                        };
+                    }
+                }
+                catch (error) {
+                    if (typeof error === 'object' && error !== null && 'error' in error)
+                        throw error;
+                }
+                throw fallback;
+            }
+            return (await response.json());
         },
     });
 }

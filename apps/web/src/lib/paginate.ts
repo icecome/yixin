@@ -1,21 +1,18 @@
 /**
- * 信纸分页：把正文按纸张容量切成一页页。
+ * 信纸分页：把正文按「行」切成一页页。
  *
- * 容量由纸张规格决定（见 lib/paper-preset.ts）：
- *   单页容量 = (内容区尺寸 / 字号) × 纸张行数
+ * ═══ 为什么按行、不按字数 ═══
+ * 渲染时每个块级元素（段落）至少占一行：一段 3 个字也占满一行。
+ * 若按「总字数 ÷ 每行字数」切页，多段落的一页会实际渲染出更多行，
+ * 于是第 N 页的文字就会与背景界栏线错位——这正是之前的 bug。
  *
- * 纸张行数是固定属性（八行笺 = 8 行），字号只影响每行装多少字。
- *
- * 切页策略：优先在块级元素边界断开，保证不破坏 HTML 结构；
- * 单个块（如超长段落）本身就超过一页时独占一页并允许溢出，
- * 因为强行按字符切开会破坏标签闭合。
+ * 这里改为逐块累计行数：
+ *   块的行数 = ceil(块字数 / 每行字数)，最少 1 行
+ *   页的行数 = 该页所有块的行数之和，不得超过可用行数
+ * 与浏览器实际排版一致，因此每页文字永远落在界栏线以内。
  */
 
-import {
-  type PaperPreset,
-  capacityOf,
-  charsPerLine,
-} from './paper-preset';
+import { type Sheet, textGrid } from './paper-preset';
 
 export interface LetterPage {
   /** 该页 HTML 片段 */
@@ -24,45 +21,9 @@ export interface LetterPage {
   text: string;
 }
 
-/** 正文行高倍数，与 --line-height-letter 保持一致。 */
-export const LETTER_LINE_HEIGHT = 1.9;
-
-/**
- * 单页容量（字符数）。
- *
- * 由纸张行数与字号共同决定：
- *   每行字数 = 内容区尺寸 / 字号
- *   单页容量 = 每行字数 × 纸张行数
- *
- * 注意：行数是纸张固有属性（八行笺就是 8 行），不随字号变。
- * 这是真实信纸的行为——行距由纸决定，字写多大是书写者的事。
- */
-export function charsPerPage(
-  preset: PaperPreset,
-  fontSizePx: number,
-  layout: 'horizontal' | 'vertical' = 'horizontal',
-): number {
-  return capacityOf(preset, fontSizePx, layout);
-}
-
-/** 单页的行列数：perLine = 每行字数，lines = 行数。 */
-export function pageGrid(
-  preset: PaperPreset,
-  fontSizePx: number,
-  layout: 'horizontal' | 'vertical' = 'horizontal',
-): { perLine: number; lines: number } {
-  return {
-    perLine: charsPerLine(preset, fontSizePx, layout),
-    lines: preset.cols,
-  };
-}
-
 /** 转义 HTML 特殊字符。 */
 function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 /** 纯文本 → 段落 HTML。 */
@@ -81,13 +42,23 @@ function htmlToPlain(html: string): string {
   return new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body.textContent ?? '';
 }
 
-/** 纯文本分页：按字符数切，尽量在换行处断开。 */
-export function paginateText(text: string, capacity: number): LetterPage[] {
+/** 一段文字占几行。 */
+function linesOf(chars: number, perLine: number): number {
+  return Math.max(1, Math.ceil(chars / Math.max(1, perLine)));
+}
+
+/**
+ * 纯文本分页：按行切，尽量在换行处断开。
+ *
+ * @param text 正文纯文本
+ * @param perLine 每行字数
+ * @param linesPerPage 每页可用行数
+ */
+export function paginateText(text: string, perLine: number, linesPerPage: number): LetterPage[] {
+  const capacity = Math.max(1, perLine * linesPerPage);
   const chars = Array.from(text);
   if (chars.length === 0) return [{ html: '', text: '' }];
-  if (capacity <= 0 || chars.length <= capacity) {
-    return [{ html: textToHtml(text), text }];
-  }
+  if (chars.length <= capacity) return [{ html: textToHtml(text), text }];
 
   const pages: LetterPage[] = [];
   let cursor = 0;
@@ -111,50 +82,64 @@ export function paginateText(text: string, capacity: number): LetterPage[] {
   return pages;
 }
 
-/** HTML 分页：按顶层块级元素累积，超过容量则开新页。 */
-export function paginateHtml(html: string, capacity: number): LetterPage[] {
+/**
+ * HTML 分页：逐块累计行数，超过可用行数就开新页。
+ *
+ * @param html 正文 HTML
+ * @param perLine 每行字数
+ * @param linesPerPage 每页可用行数
+ */
+export function paginateHtml(html: string, perLine: number, linesPerPage: number): LetterPage[] {
   const plain = htmlToPlain(html);
-  if (capacity <= 0 || typeof DOMParser === 'undefined') {
+  if (typeof DOMParser === 'undefined') {
     return [{ html, text: plain }];
   }
 
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const blocks = Array.from(doc.body.children);
 
-  // 没有块级子元素（纯行内内容）时退化为按字符切
+  // 没有块级子元素（纯行内内容）时退化为按纯文本切
   if (blocks.length === 0) {
-    return paginateText(doc.body.textContent ?? '', capacity);
+    return paginateText(doc.body.textContent ?? '', perLine, linesPerPage);
   }
 
   const pages: LetterPage[] = [];
   let currentHtml: string[] = [];
   let currentText: string[] = [];
-  let currentChars = 0;
+  let currentLines = 0;
 
   const flush = (): void => {
     if (currentHtml.length === 0) return;
     pages.push({ html: currentHtml.join(''), text: currentText.join('') });
     currentHtml = [];
     currentText = [];
-    currentChars = 0;
+    currentLines = 0;
   };
 
   for (const block of blocks) {
     const blockHtml = block.outerHTML;
     const blockText = block.textContent ?? '';
     const blockChars = Array.from(blockText).length;
+    const blockLines = linesOf(blockChars, perLine);
 
-    // 单块超页：独占一页，允许溢出（拆标签会破坏结构）
-    if (blockChars > capacity) {
+    // 单块超过整页：按每行字数切成多段，每段恰好一行
+    if (blockLines > linesPerPage) {
       flush();
-      pages.push({ html: blockHtml, text: blockText });
+      const tag = block.tagName.toLowerCase();
+      const chars = Array.from(blockText);
+      for (let i = 0; i < chars.length; i += perLine) {
+        const slice = chars.slice(i, i + perLine).join('');
+        pages.push({ html: `<${tag}>${escapeHtml(slice)}</${tag}>`, text: slice });
+      }
       continue;
     }
 
-    if (currentChars + blockChars > capacity) flush();
+    // 当前页放不下这一块：先收页
+    if (currentLines + blockLines > linesPerPage) flush();
+
     currentHtml.push(blockHtml);
     currentText.push(blockText);
-    currentChars += blockChars;
+    currentLines += blockLines;
   }
   flush();
 
@@ -162,48 +147,22 @@ export function paginateHtml(html: string, capacity: number): LetterPage[] {
 }
 
 /**
- * 标题占用的正文行数。
+ * 按内容形态自动选择分页方式。
  *
- * 第一页有标题时，标题块（字号 × 1.4 行高 + 下边距）会挤掉正文的行数。
- * 换算成「正文行」后从首页容量里扣除，否则首页会溢出。
+ * @param sheet 信纸规格（决定每行字数与行数）
+ * @param hasTitle 首页是否有标题（标题占一行）
  */
-export function titleLines(
-  titleFontSizePx: number,
-  bodyFontSizePx: number,
-  lineHeightRatio = LETTER_LINE_HEIGHT,
-): number {
-  const titleBlockPx = titleFontSizePx * 1.4 + 16; // 1.4 = --line-height-snug，16 = --space-4
-  const bodyLinePx = bodyFontSizePx * lineHeightRatio;
-  return Math.ceil(titleBlockPx / bodyLinePx);
-}
-
-/** 按内容形态自动选择分页方式。 */
 export function paginateLetter(
   contentHtml: string,
   contentText: string,
-  capacity: number,
-  /** 首页扣除的字符数（有标题时传 titleLines × 每行字数） */
-  firstPageDeduction = 0,
+  sheet: Sheet,
+  hasTitle: boolean,
 ): LetterPage[] {
-  if (firstPageDeduction <= 0) {
-    return contentHtml.trim().length > 0
-      ? paginateHtml(contentHtml, capacity)
-      : paginateText(contentText, capacity);
-  }
-
-  // 首页容量扣除标题占用，其余页用完整容量
-  const firstCapacity = Math.max(1, capacity - firstPageDeduction);
-  const paginate = contentHtml.trim().length > 0 ? paginateHtml : paginateText;
-  const source = contentHtml.trim().length > 0 ? contentHtml : contentText;
-
-  const firstPages = paginate(source, firstCapacity);
-  if (firstPages.length <= 1) return firstPages;
-
-  // 第一页切出来后，剩余内容用完整容量重新切
-  const first = firstPages[0];
-  const consumed = Array.from(first.text).length;
-  const allChars = Array.from(source);
-  const rest = allChars.slice(consumed).join('');
-  const restPages = paginate(rest, capacity);
-  return [first, ...restPages];
+  const grid = textGrid(sheet, hasTitle);
+  const perLine = Math.max(1, sheet.perLine);
+  const lines = Math.max(1, grid.lines);
+  return contentHtml.trim().length > 0
+    ? paginateHtml(contentHtml, perLine, lines)
+    : paginateText(contentText, perLine, lines);
 }
+

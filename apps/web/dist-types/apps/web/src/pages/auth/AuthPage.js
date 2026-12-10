@@ -8,7 +8,7 @@ import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
  * - **限流 429**：后端返回 `RATE_LIMITED` 时展示"请求过于频繁"并禁用按钮倒计时；
  * - **未登录回跳**：`?next=<path>` 登录成功后回原页面（默认 /mailbox）。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PASSWORD_MIN_LENGTH, TERMS_SUMMARY, isValidEmail, validatePasswordStrength, } from '@chisu/shared-types';
 import { useLogin, useRegister } from '../../features/auth/api';
@@ -122,14 +122,59 @@ export function AuthPage() {
         }
     }, [validate, isRegister, registerMutation, loginMutation, email, password, displayName, acceptedTerms, navigate, nextPath]);
     const submitDisabled = pending || (isRegister && acceptedTerms !== true);
+    // 弹窗：ESC 关闭 + 焦点陷阱 + 关闭后焦点回到触发元素
+    const dialogRef = useRef(null);
+    const dialogTitleRef = useRef(null);
+    const lastFocusedRef = useRef(null);
+    useEffect(() => {
+        if (!showTerms)
+            return;
+        lastFocusedRef.current = document.activeElement;
+        dialogTitleRef.current?.focus();
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                setShowTerms(false);
+                return;
+            }
+            if (event.key !== 'Tab')
+                return;
+            const root = dialogRef.current;
+            if (root === null)
+                return;
+            const focusable = root.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+            if (focusable.length === 0)
+                return;
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            }
+            else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('keydown', onKeyDown);
+            lastFocusedRef.current?.focus();
+        };
+    }, [showTerms]);
+    const closeTerms = useCallback((accepted) => {
+        setShowTerms(false);
+        if (accepted)
+            setAcceptedTerms(true);
+    }, []);
     const termsDialog = useMemo(() => {
         if (!showTerms)
             return null;
-        return (_jsx("div", { className: styles.dialog, role: "dialog", "aria-modal": "true", "aria-label": "\u9690\u79C1\u534F\u8BAE\u4E0E\u7528\u6237\u534F\u8BAE", children: _jsxs("div", { className: styles.dialogBody, children: [_jsx("h2", { className: styles.dialogTitle, children: "\u9690\u79C1\u534F\u8BAE" }), _jsx("p", { className: styles.dialogText, children: TERMS_SUMMARY.privacy }), _jsx("h2", { className: styles.dialogTitle, children: "\u7528\u6237\u534F\u8BAE" }), _jsx("p", { className: styles.dialogText, children: TERMS_SUMMARY.userAgreement }), _jsx("div", { children: _jsx("button", { type: "button", className: styles.primary, onClick: () => {
-                                setShowTerms(false);
-                                setAcceptedTerms(true);
-                            }, children: "\u6211\u5DF2\u9605\u8BFB\u5E76\u540C\u610F" }) })] }) }));
-    }, [showTerms]);
+        return (_jsx("div", { className: styles.dialog, role: "dialog", "aria-modal": "true", "aria-labelledby": "terms-dialog-title", ref: dialogRef, onClick: (event) => {
+                if (event.target === event.currentTarget)
+                    closeTerms(false);
+            }, children: _jsxs("div", { className: styles.dialogBody, children: [_jsx("h2", { id: "terms-dialog-title", className: styles.dialogTitle, tabIndex: -1, ref: dialogTitleRef, children: "\u9690\u79C1\u534F\u8BAE\u4E0E\u7528\u6237\u534F\u8BAE" }), _jsx("h3", { className: styles.dialogSection, children: "\u9690\u79C1\u534F\u8BAE" }), _jsx("p", { className: styles.dialogText, children: TERMS_SUMMARY.privacy }), _jsx("h3", { className: styles.dialogSection, children: "\u7528\u6237\u534F\u8BAE" }), _jsx("p", { className: styles.dialogText, children: TERMS_SUMMARY.userAgreement }), _jsxs("div", { className: styles.dialogActions, children: [_jsx("button", { type: "button", className: styles.primary, onClick: () => closeTerms(true), children: "\u6211\u5DF2\u9605\u8BFB\u5E76\u540C\u610F" }), _jsx("button", { type: "button", className: styles.ghost, onClick: () => closeTerms(false), children: "\u7A0D\u540E\u518D\u8BF4" })] })] }) }));
+    }, [showTerms, closeTerms]);
     return (_jsxs("div", { className: styles.page, children: [_jsxs("div", { className: styles.card, children: [_jsxs("div", { className: styles.brand, children: [_jsx("span", { className: styles.brandText, children: "\u8FDF\u7D20" }), _jsx("span", { className: styles.brandSub, children: "\u6162\u4E00\u70B9\u7684\u4FE1" })] }), _jsx("h1", { className: styles.title, children: isRegister ? '开始写第一封信' : '回到你的信箱' }), _jsx("p", { className: styles.hint, children: isRegister
                             ? '用邮箱注册。我们只收集写信必需的信息，不收集照片与通讯录。'
                             : '用注册时的邮箱登录。信会等你，不催你。' }), _jsxs("label", { className: styles.field, children: [_jsx("span", { className: styles.label, children: "\u90AE\u7BB1" }), _jsx("input", { className: styles.input, type: "email", autoComplete: "email", value: email, onChange: (event) => setEmail(event.target.value), "aria-label": "\u90AE\u7BB1", "aria-invalid": fieldErrors.email !== undefined }), fieldErrors.email !== undefined ? _jsx("p", { className: styles.fieldError, children: fieldErrors.email }) : null] }), _jsxs("label", { className: styles.field, children: [_jsx("span", { className: styles.label, children: "\u5BC6\u7801" }), _jsx("input", { className: styles.input, type: "password", autoComplete: isRegister ? 'new-password' : 'current-password', value: password, onChange: (event) => setPassword(event.target.value), "aria-label": "\u5BC6\u7801", "aria-invalid": fieldErrors.password !== undefined, placeholder: isRegister ? `至少 ${PASSWORD_MIN_LENGTH} 位，含字母和数字` : undefined }), fieldErrors.password !== undefined ? _jsx("p", { className: styles.fieldError, children: fieldErrors.password }) : null] }), isRegister ? (_jsxs("label", { className: styles.field, children: [_jsx("span", { className: styles.label, children: "\u6635\u79F0\uFF08\u53EF\u9009\uFF0C\u7A0D\u540E\u4E5F\u80FD\u6539\uFF09" }), _jsx("input", { className: styles.input, type: "text", maxLength: 20, value: displayName, onChange: (event) => setDisplayName(event.target.value), "aria-label": "\u6635\u79F0" }), fieldErrors.displayName !== undefined ? (_jsx("p", { className: styles.fieldError, children: fieldErrors.displayName })) : null] })) : null, isRegister ? (_jsxs("div", { className: styles.terms, children: [_jsx("input", { type: "checkbox", id: "accept-terms", checked: acceptedTerms, onChange: (event) => setAcceptedTerms(event.target.checked), "aria-label": "\u540C\u610F\u9690\u79C1\u534F\u8BAE\u4E0E\u7528\u6237\u534F\u8BAE" }), _jsxs("label", { htmlFor: "accept-terms", children: ["\u6211\u5DF2\u9605\u8BFB\u5E76\u540C\u610F", _jsx("button", { type: "button", className: styles.termsLink, onClick: () => setShowTerms(true), children: "\u300A\u9690\u79C1\u534F\u8BAE\u300B" }), "\u4E0E", _jsx("button", { type: "button", className: styles.termsLink, onClick: () => setShowTerms(true), children: "\u300A\u7528\u6237\u534F\u8BAE\u300B" })] })] })) : null, formError !== null ? (_jsx("p", { className: styles.error, role: "alert", children: formError })) : null, _jsx("button", { type: "button", className: styles.primary, onClick: () => {

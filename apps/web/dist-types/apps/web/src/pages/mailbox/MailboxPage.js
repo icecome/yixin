@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BoxKind } from '@chisu/shared-types';
 import { EmptyState } from '../../components/EmptyState/EmptyState';
+import { SkeletonList } from '../../components/Skeleton/Skeleton';
 import { LetterCard } from '../../components/LetterCard/LetterCard';
 import { useLetterList } from '../../features/letters/api';
 import { useSessionStore } from '../../features/session/session-store';
@@ -52,5 +53,5 @@ export function MailboxPage() {
     return (_jsxs("div", { className: styles.page, children: [_jsxs("header", { className: styles.head, children: [_jsx("h1", { className: styles.title, children: "\u4FE1\u7BB1" }), _jsx("nav", { className: styles.tabs, "aria-label": "\u4FE1\u7BB1\u5206\u7C7B", children: TABS.map((tab) => {
                             const active = tab.key === box;
                             return (_jsx("button", { type: "button", role: "tab", "aria-selected": active, className: active ? `${styles.tab} ${styles.tabActive}` : styles.tab, onClick: () => setSearch({ box: tab.key }), "data-testid": `tab-${tab.key}`, children: tab.label }, tab.key));
-                        }) })] }), listQuery.isLoading ? _jsx("p", { className: styles.loading, children: "\u6B63\u5728\u53D6\u4FE1\u2026" }) : null, listQuery.isError ? (_jsx("p", { className: styles.error, role: "alert", children: readErrorMessage(listQuery.error) })) : null, !listQuery.isLoading && !listQuery.isError && items.length === 0 ? (_jsx(EmptyState, { title: activeTab.emptyTitle, description: activeTab.emptyDescription, action: _jsx(Link, { to: "/compose", className: styles.cta, children: "\u5199\u4E00\u5C01\u4FE1" }) })) : null, items.length > 0 ? (_jsx("ul", { className: styles.list, "data-testid": "letter-list", children: items.map((letter) => (_jsx("li", { className: styles.item, children: _jsx(LetterCard, { letter: letter, perspective: box === BoxKind.INBOX ? 'recipient' : 'sender' }) }, letter.id))) })) : null] }));
+                        }) })] }), listQuery.isLoading ? _jsx(SkeletonList, { count: 4 }) : null, listQuery.isError ? (_jsx("p", { className: styles.error, role: "alert", children: readErrorMessage(listQuery.error) })) : null, !listQuery.isLoading && !listQuery.isError && items.length === 0 ? (_jsx(EmptyState, { title: activeTab.emptyTitle, description: activeTab.emptyDescription, action: _jsx(Link, { to: "/compose", className: styles.cta, children: "\u5199\u4E00\u5C01\u4FE1" }) })) : null, items.length > 0 ? (_jsx("ul", { className: styles.list, "data-testid": "letter-list", children: items.map((letter) => (_jsx("li", { className: styles.item, children: _jsx(LetterCard, { letter: letter, perspective: box === BoxKind.INBOX ? 'recipient' : 'sender' }) }, letter.id))) })) : null] }));
 }

@@ -5,16 +5,24 @@
  * - 匿名：可关闭「提供联系邮箱」，关闭后收件人只看到「匿名访客」；
  * - 注册：发件邮箱只读，可选择是否在信中展示邮箱（关闭后展示昵称）。
  *
- * 落款是独立字段而不是正文的一部分：正文是富文本，落款是元数据，
- * 预览与详情页都需要按信纸格式右对齐渲染。
+ * ═══ 写作 / 预览的分工 ═══
+ * 写作页只给「落笔时的观感」：纸、行、字。
+ * 预览页给完整的成品样式：落款、日期、附件、页码、寄往地址。
+ * 两个视图共用同一张 B5 纸（同一个 size 对象），切换时纸张尺寸不变。
  *
- * 编辑器已抽为 `components/LetterComposer`：本页只负责表单与提交流程，
- * 不接触 contenteditable / execCommand，换内核时本文件无需改动。
+ * ═══ 为什么用 hidden 而不是条件渲染 ═══
+ * 卸载 LetterComposer 会销毁 contenteditable DOM，切回时正文与撤销栈全丢。
+ * 所以两个视图都常驻，用 `hidden` 切换；`[hidden]{display:none}` 在 global.css 里
+ * 强制生效，否则组件的 display:grid 会盖掉它，导致两个视图同时占位、页面被撑高。
+ *
+ * ═══ 为什么整页限高 ═══
+ * 一屏放得下一整页信纸，页面本身不出现纵向滚动条。高度由 useFitHeight 实测
+ * 「页面顶部到页脚之间」的可用空间，再按比例切给纸张与侧栏。
  *
  * 字数不设上限：界面只展示已写字数，超长由后端分段存储。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AttachmentPicker, type PickedAttachment } from '../../components/AttachmentPicker/AttachmentPicker';
 import { LetterComposer } from '../../components/LetterComposer/LetterComposer';
@@ -23,7 +31,14 @@ import { LetterPaper } from '../../components/LetterPaper/LetterPaper';
 import { readErrorMessage } from '../../lib/http';
 import { LETTER_FONT_OPTIONS, useLetterFont } from '../../features/letter-font/use-letter-font';
 import { LETTER_LAYOUT_OPTIONS, useLetterLayout } from '../../features/letter-font/use-letter-layout';
-import { PAPER_PRESETS, DEFAULT_PAPER_ID } from '../../lib/paper-preset';
+import {
+  DEFAULT_PAPER_ID,
+  fitSheet,
+  LETTER_FONT_SIZE_PX,
+  PAPER_PRESETS,
+  sizeOf,
+  type PaperSize,
+} from '../../lib/paper-preset';
 import { LETTER_SIZE_OPTIONS, useLetterSize } from '../../features/letter-font/use-letter-size';
 import { useCreatePublicLetter, usePublicLetter } from '../../features/letters/public-api';
 import { useCurrentUser, useIsAuthenticated } from '../../features/session/use-session';
@@ -69,6 +84,23 @@ export function ComposePage() {
   const [paperId, setPaperId] = useState<string>(DEFAULT_PAPER_ID);
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   const [draftBanner, setDraftBanner] = useState<{ savedAt: string } | null>(null);
+
+  // 纸张尺寸：由写作视图量出后回传，预览沿用同一个对象，切换视图纸张不跳。
+  // 预览的工具栏更少，若各自按自身空间算，纸一定会变大。
+  const [paperSize, setPaperSize] = useState<PaperSize>(() =>
+    sizeOf(fitSheet(620, LETTER_FONT_SIZE_PX.md)),
+  );
+  const handleSizeChange = useCallback((next: PaperSize) => {
+    setPaperSize((prev) =>
+      prev.width === next.width && prev.height === next.height ? prev : next,
+    );
+  }, []);
+
+  /** 当前纸面的网格：侧栏展示「几行 × 每行几字」。 */
+  const sheetGrid = useMemo(
+    () => fitSheet(paperSize.height, LETTER_FONT_SIZE_PX[letterSize], letterLayout),
+    [paperSize, letterSize, letterLayout],
+  );
 
   // 回信：按编号拉取原信，预填收件人与引用块
   const replyQuery = usePublicLetter(replyTo);
@@ -213,9 +245,7 @@ export function ComposePage() {
   return (
     <div className={styles.page}>
       <header className={styles.head}>
-        <div>
-          <h1 className={styles.title}>{replyTo !== null ? '回一封信' : '写一封信'}</h1>
-        </div>
+        <h1 className={styles.title}>{replyTo !== null ? '回一封信' : '写一封信'}</h1>
         <div className={styles.headActions}>
           <div className={styles.tabs} role="tablist" aria-label="编辑模式">
             <button
@@ -258,45 +288,34 @@ export function ComposePage() {
       ) : null}
 
       {/* 预览与写作同时挂载，用 hidden 切换：
-          卸载 LetterComposer 会销毁 contenteditable DOM，切回时内容与撤销栈全丢。 */}
-      <div hidden={mode !== 'preview'}>
-        <LetterPaper
-          title={title}
-          contentHtml={html}
-          contentText={text}
-          signature={signature}
-          createdAt={new Date().toISOString()}
-          toEmail={toEmail.trim().length > 0 ? toEmail.trim() : '尚未填写收件邮箱'}
-          letterSize={letterSize}
-          letterLayout={letterLayout}
-          paperId={paperId}
-          attachments={attachments.map((item) => ({
-            id: item.id,
-            url: item.url,
-            name: item.name,
-            mimeType: '',
-            byteSize: 0,
-            width: 0,
-            height: 0,
-          }))}
-        />
-      </div>
-
-      <div className={styles.layout} hidden={mode !== 'write'}>
-        <LetterComposer
-          title={title}
-          onTitleChange={setTitle}
-          onChange={handleEditorChange}
-          initialHtml={initialHtml}
-          bodyError={errors.body}
-          disabled={createMutation.isPending}
-          letterSize={letterSize}
-          letterLayout={letterLayout}
-          paperId={paperId}
-        />
+          卸载 LetterComposer 会销毁 contenteditable DOM，切回时内容与撤销栈全丢。
+          两个视图都是「切换」而不是「追加」，[hidden] 在 global.css 里强制 display:none。 */}
+      <div className={styles.body} hidden={mode !== 'write'}>
+        <div className={styles.composerColumn}>
+          <LetterComposer
+            title={title}
+            onTitleChange={setTitle}
+            onChange={handleEditorChange}
+            initialHtml={initialHtml}
+            bodyError={errors.body}
+            disabled={createMutation.isPending}
+            letterSize={letterSize}
+            letterLayout={letterLayout}
+            paperId={paperId}
+            onSizeChange={handleSizeChange}
+          />
+        </div>
 
         <aside className={styles.side}>
           <form className={styles.sideCard} onSubmit={handleSubmit} noValidate>
+            {/* 字数与网格：写在侧栏而不是纸张下方，纸张下方只留翻页器 */}
+            <p className={styles.sideMeta}>
+              <span className={styles.sideMetaCount}>{text.length} 字</span>
+              <span className={styles.sideMetaGrid}>
+                {sheetGrid.lines} {letterLayout === 'vertical' ? '列' : '行'} × {sheetGrid.perLine} 字
+              </span>
+            </p>
+
             <div className={styles.sideTabs} role="tablist" aria-label="侧栏设置">
               <button
                 type="button"
@@ -318,236 +337,228 @@ export function ComposePage() {
               </button>
             </div>
 
-            <div hidden={sidePanel !== 'layout'}>
-            <fieldset className={styles.fontField}>
-              <legend className={styles.label}>正文字体</legend>
-              <div className={styles.fontOptions}>
-                {LETTER_FONT_OPTIONS.map((option) => (
-                  <label
-                    key={option.value}
-                    className={letterFont === option.value ? styles.fontOptionActive : styles.fontOption}
-                  >
-                    <input
-                      type="radio"
-                      name="letter-font"
-                      className={styles.fontRadio}
-                      value={option.value}
-                      checked={letterFont === option.value}
-                      onChange={() => setLetterFont(option.value)}
-                    />
-                    <span className={styles.fontSample} style={{ fontFamily: option.sampleFamily }}>
-                      见字如面
-                    </span>
-                    <span className={styles.fontLabel}>{option.label}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset className={styles.fontField}>
-              <legend className={styles.label}>正文字号</legend>
-              <div className={styles.sizeOptions}>
-                {LETTER_SIZE_OPTIONS.map((option) => (
-                  <label
-                    key={option.value}
-                    className={letterSize === option.value ? styles.sizeOptionActive : styles.sizeOption}
-                  >
-                    <input
-                      type="radio"
-                      name="letter-size"
-                      className={styles.fontRadio}
-                      value={option.value}
-                      aria-label={`${option.label}号`}
-                      checked={letterSize === option.value}
-                      onChange={() => setLetterSize(option.value)}
-                    />
-                    <span className={styles.sizeSample} style={{ fontSize: option.sampleSize }}>
-                      字
-                    </span>
-                    <span className={styles.fontLabel}>{option.label}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset className={styles.fontField}>
-              <legend className={styles.label}>纸张</legend>
-              <div className={styles.paperGrid}>
-                {PAPER_PRESETS.map((preset) => (
-                  <label
-                    key={preset.id}
-                    className={paperId === preset.id ? styles.paperOptionActive : styles.paperOption}
-                    title={preset.name}
-                  >
-                    <input
-                      type="radio"
-                      name="paper-preset"
-                      className={styles.fontRadio}
-                      value={preset.id}
-                      aria-label={preset.name}
-                      checked={paperId === preset.id}
-                      onChange={() => setPaperId(preset.id)}
-                    />
-                    <span
-                      className={styles.paperSwatch}
-                      style={{
-                        borderColor: preset.lineColor,
-                        borderWidth: preset.frame === 'double' ? 2 : 1,
-                        backgroundColor: preset.bgColor,
-                        backgroundImage:
-                          preset.hideLines === true
-                            ? 'none'
-                            : `repeating-linear-gradient(to right, transparent 0, transparent 3px, ${preset.lineColor} 3px, ${preset.lineColor} 4px)`,
-                      }}
-                      aria-hidden="true"
-                    />
-                    <span className={styles.fontLabel}>{preset.name}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset className={styles.fontField}>
-              <legend className={styles.label}>版式</legend>
-              <div className={styles.sizeOptions}>
-                {LETTER_LAYOUT_OPTIONS.map((option) => (
-                  <label
-                    key={option.value}
-                    className={letterLayout === option.value ? styles.sizeOptionActive : styles.sizeOption}
-                  >
-                    <input
-                      type="radio"
-                      name="letter-layout"
-                      className={styles.fontRadio}
-                      value={option.value}
-                      aria-label={option.label}
-                      checked={letterLayout === option.value}
-                      onChange={() => setLetterLayout(option.value)}
-                    />
-                    <span
-                      className={
-                        option.value === 'vertical' ? styles.layoutSampleVertical : styles.layoutSample
-                      }
+            <div className={styles.sideBody} hidden={sidePanel !== 'layout'}>
+              <fieldset className={styles.fontField}>
+                <legend className={styles.label}>正文字体</legend>
+                <div className={styles.fontOptions}>
+                  {LETTER_FONT_OPTIONS.map((option) => (
+                    <label
+                      key={option.value}
+                      className={letterFont === option.value ? styles.fontOptionActive : styles.fontOption}
                     >
-                      字
-                    </span>
-                    <span className={styles.fontLabel}>{option.label}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+                      <input
+                        type="radio"
+                        name="letter-font"
+                        className={styles.fontRadio}
+                        value={option.value}
+                        checked={letterFont === option.value}
+                        onChange={() => setLetterFont(option.value)}
+                      />
+                      <span className={styles.fontSample} style={{ fontFamily: option.sampleFamily }}>
+                        见字如面
+                      </span>
+                      <span className={styles.fontLabel}>{option.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className={styles.fontField}>
+                <legend className={styles.label}>正文字号</legend>
+                <div className={styles.sizeOptions}>
+                  {LETTER_SIZE_OPTIONS.map((option) => (
+                    <label
+                      key={option.value}
+                      className={letterSize === option.value ? styles.sizeOptionActive : styles.sizeOption}
+                    >
+                      <input
+                        type="radio"
+                        name="letter-size"
+                        className={styles.fontRadio}
+                        value={option.value}
+                        aria-label={`${option.label}号`}
+                        checked={letterSize === option.value}
+                        onChange={() => setLetterSize(option.value)}
+                      />
+                      <span className={styles.sizeSample} style={{ fontSize: option.sampleSize }}>
+                        字
+                      </span>
+                      <span className={styles.fontLabel}>{option.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className={styles.fontField}>
+                <legend className={styles.label}>纸张</legend>
+                <div className={styles.paperGrid}>
+                  {PAPER_PRESETS.map((preset) => (
+                    <label
+                      key={preset.id}
+                      className={paperId === preset.id ? styles.paperOptionActive : styles.paperOption}
+                      title={preset.name}
+                    >
+                      <input
+                        type="radio"
+                        name="paper-preset"
+                        className={styles.fontRadio}
+                        value={preset.id}
+                        aria-label={preset.name}
+                        checked={paperId === preset.id}
+                        onChange={() => setPaperId(preset.id)}
+                      />
+                      <span
+                        className={styles.paperSwatch}
+                        style={{
+                          borderColor: preset.tint,
+                          borderWidth: preset.frame === 'double' ? 3 : 2,
+                          backgroundColor: preset.bgColor,
+                          boxShadow:
+                            preset.frame === 'double'
+                              ? `inset 0 0 0 1px ${preset.tint}`
+                              : undefined,
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.fontLabel}>{preset.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className={styles.fontField}>
+                <legend className={styles.label}>版式</legend>
+                <div className={styles.sizeOptions}>
+                  {LETTER_LAYOUT_OPTIONS.map((option) => (
+                    <label
+                      key={option.value}
+                      className={letterLayout === option.value ? styles.sizeOptionActive : styles.sizeOption}
+                    >
+                      <input
+                        type="radio"
+                        name="letter-layout"
+                        className={styles.fontRadio}
+                        value={option.value}
+                        aria-label={option.label}
+                        checked={letterLayout === option.value}
+                        onChange={() => setLetterLayout(option.value)}
+                      />
+                      <span
+                        className={
+                          option.value === 'vertical' ? styles.layoutSampleVertical : styles.layoutSample
+                        }
+                      >
+                        字
+                      </span>
+                      <span className={styles.fontLabel}>{option.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             </div>
 
-            <div hidden={sidePanel !== 'info'}>
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="signature">
-                落款
-              </label>
-              <input
-                id="signature"
-                className={styles.input}
-                value={signature}
-                maxLength={40}
-                placeholder={authenticated ? '默认取账号昵称' : '留空则显示「匿名访客」'}
-                onChange={(event) => setSignature(event.target.value)}
-              />
-            </div>
-
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="from-email">
-                发件邮箱
-              </label>
-              <input id="from-email" className={styles.input} value={fromEmail} readOnly />
-              {authenticated ? (
-                <>
-                  <label className={styles.switchRow}>
-                    <input
-                      type="checkbox"
-                      className={styles.switch}
-                      checked={showEmail}
-                      onChange={(event) => setShowEmail(event.target.checked)}
-                    />
-                    <span>在信中显示邮箱</span>
-                  </label>
-                  <p className={styles.hint}>
-                    关闭后收件人看到的是落款昵称。登录状态下寄出的信仍会记入你的往来，可撤回。
-                  </p>
-                </>
-              ) : (
-                <>
-                  <label className={styles.switchRow}>
-                    <input
-                      type="checkbox"
-                      className={styles.switch}
-                      checked={provideContactEmail}
-                      onChange={(event) => setProvideContactEmail(event.target.checked)}
-                    />
-                    <span>提供联系邮箱</span>
-                  </label>
-                  <p className={styles.hint}>
-                    关闭后收件人不知道是谁寄的，也无法回复你；你仍可用信件编号查看这封信。
-                  </p>
-                </>
-              )}
-            </div>
-
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="to-email">
-                收件邮箱 <span aria-hidden="true">*</span>
-              </label>
-              <input
-                id="to-email"
-                className={styles.input}
-                type="email"
-                value={toEmail}
-                placeholder="name@example.com"
-                autoComplete="email"
-                aria-invalid={errors.toEmail !== undefined}
-                aria-describedby={errors.toEmail !== undefined ? 'to-email-error' : undefined}
-                onChange={(event) => setToEmail(event.target.value)}
-              />
-              {errors.toEmail !== undefined ? (
-                <p className={styles.error} id="to-email-error" role="alert">
-                  {errors.toEmail}
-                </p>
-              ) : null}
-            </div>
-
-            {!authenticated && provideContactEmail ? (
+            <div className={styles.sideBody} hidden={sidePanel !== 'info'}>
               <div className={styles.field}>
-                <label className={styles.label} htmlFor="contact-email">
-                  联系邮箱 <span aria-hidden="true">*</span>
+                <label className={styles.label} htmlFor="signature">
+                  落款
                 </label>
                 <input
-                  id="contact-email"
+                  id="signature"
+                  className={styles.input}
+                  value={signature}
+                  maxLength={40}
+                  placeholder={authenticated ? '默认取账号昵称' : '留空则显示「匿名访客」'}
+                  onChange={(event) => setSignature(event.target.value)}
+                />
+              </div>
+
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="from-email">
+                  发件邮箱
+                </label>
+                <input id="from-email" className={styles.input} value={fromEmail} readOnly />
+                {authenticated ? (
+                  <>
+                    <label className={styles.switchRow}>
+                      <input
+                        type="checkbox"
+                        className={styles.switch}
+                        checked={showEmail}
+                        onChange={(event) => setShowEmail(event.target.checked)}
+                      />
+                      <span>在信中显示邮箱</span>
+                    </label>
+                    <p className={styles.hint}>
+                      关闭后收件人看到落款昵称。登录状态下寄出的信仍会记入你的往来。
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <label className={styles.switchRow}>
+                      <input
+                        type="checkbox"
+                        className={styles.switch}
+                        checked={provideContactEmail}
+                        onChange={(event) => setProvideContactEmail(event.target.checked)}
+                      />
+                      <span>提供联系邮箱</span>
+                    </label>
+                    <p className={styles.hint}>关闭后对方无法回复，你仍可用编号查信。</p>
+                  </>
+                )}
+              </div>
+
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="to-email">
+                  收件邮箱 <span aria-hidden="true">*</span>
+                </label>
+                <input
+                  id="to-email"
                   className={styles.input}
                   type="email"
-                  value={contactEmail}
-                  placeholder="让对方知道回信地址"
-                  aria-invalid={errors.contactEmail !== undefined}
-                  aria-describedby={errors.contactEmail !== undefined ? 'contact-email-error' : undefined}
-                  onChange={(event) => setContactEmail(event.target.value)}
+                  value={toEmail}
+                  placeholder="name@example.com"
+                  autoComplete="email"
+                  aria-invalid={errors.toEmail !== undefined}
+                  aria-describedby={errors.toEmail !== undefined ? 'to-email-error' : undefined}
+                  onChange={(event) => setToEmail(event.target.value)}
                 />
-                <p className={styles.hint}>不创建账号，也不赋予收信箱权限。</p>
-                {errors.contactEmail !== undefined ? (
-                  <p className={styles.error} id="contact-email-error" role="alert">
-                    {errors.contactEmail}
+                {errors.toEmail !== undefined ? (
+                  <p className={styles.error} id="to-email-error" role="alert">
+                    {errors.toEmail}
                   </p>
                 ) : null}
               </div>
-            ) : null}
 
-            <AttachmentPicker
-              value={attachments}
-              onChange={setAttachments}
-              disabled={createMutation.isPending}
-            />
-            </div>
+              {!authenticated && provideContactEmail ? (
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="contact-email">
+                    联系邮箱 <span aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id="contact-email"
+                    className={styles.input}
+                    type="email"
+                    value={contactEmail}
+                    placeholder="让对方知道回信地址"
+                    aria-invalid={errors.contactEmail !== undefined}
+                    aria-describedby={errors.contactEmail !== undefined ? 'contact-email-error' : undefined}
+                    onChange={(event) => setContactEmail(event.target.value)}
+                  />
+                  <p className={styles.hint}>不创建账号，无收信箱权限。</p>
+                  {errors.contactEmail !== undefined ? (
+                    <p className={styles.error} id="contact-email-error" role="alert">
+                      {errors.contactEmail}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
 
-            <div className={styles.stampBox}>
-              <span className={styles.stampLabel}>LETTER NO.</span>
-              <span className={styles.stampValue}>YX-YYYYMMDD-XXXX</span>
-              <p className={styles.hint}>寄出后自动生成唯一编号。</p>
+              <AttachmentPicker
+                value={attachments}
+                onChange={setAttachments}
+                disabled={createMutation.isPending}
+              />
             </div>
 
             {submitError !== null ? (
@@ -556,18 +567,41 @@ export function ComposePage() {
               </p>
             ) : null}
 
-            <div className={styles.actions}>
-              <button type="submit" className={styles.primary} disabled={createMutation.isPending}>
-                {createMutation.isPending ? '正在寄出…' : '寄出这封信'}
-              </button>
-              <Link to="/" className={styles.ghost}>
-                返回首页
-              </Link>
-            </div>
+            {/* 寄出只在「信件信息」页出现：排版页只调样式，不放提交动作 */}
+            {sidePanel === 'info' ? (
+              <div className={styles.actions}>
+                <button type="submit" className={styles.primary} disabled={createMutation.isPending}>
+                  {createMutation.isPending ? '正在寄出…' : '寄出这封信'}
+                </button>
+              </div>
+            ) : null}
 
             {savedHint !== null ? <p className={styles.hint}>{savedHint}</p> : null}
           </form>
         </aside>
+      </div>
+
+      <div className={styles.previewBody} hidden={mode !== 'preview'}>
+        <LetterPaper
+          title={title}
+          contentHtml={html}
+          contentText={text}
+          signature={signature}
+          createdAt={new Date().toISOString()}
+          toEmail={toEmail.trim().length > 0 ? toEmail.trim() : '尚未填写收件邮箱'}
+          letterSize={letterSize}
+          letterLayout={letterLayout}
+          paperId={paperId}
+          attachments={attachments.map((item) => ({
+            id: item.id,
+            url: item.url,
+            name: item.name,
+            mimeType: '',
+            byteSize: 0,
+            width: 0,
+            height: 0,
+          }))}
+        />
       </div>
     </div>
   );

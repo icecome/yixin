@@ -16,6 +16,22 @@ import styles from './AppShell.module.css';
 
 export interface AppShellProps {
   children: ReactNode;
+  /**
+   * 主内容区是否「出血」到整屏。
+   *
+   * 首页由全屏动画承担展示，需要脱离 `main` 的 1200px 最大宽度与内边距；
+   * 其它页面保持原有版心。用显式属性而不是在首页写负边距，
+   * 因为负边距会把滚动条宽度、`100vw` 与内边距的差值算错。
+   */
+  bleed?: boolean;
+  /**
+   * 主内容区是否吃满剩余视口高度且不产生页面滚动。
+   *
+   * 写信页要求「一屏一页信纸」：整页高度必须恰好是视口减顶栏减页脚，
+   * 纸张才能按剩余空间定尺寸。用整页滚动 + JS 测高会在页脚与内边距上
+   * 反复对不齐，交给 flex 布局更稳。
+   */
+  fill?: boolean;
 }
 
 /** 顶栏图标（统一 18px / 1.6 stroke）。 */
@@ -32,12 +48,12 @@ function MailIcon() {
  * 渲染页面骨架。
  * @param props 见 {@link AppShellProps}。
  */
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children, bleed = false, fill = false }: AppShellProps) {
   const authenticated = useIsAuthenticated();
   const { theme, toggle } = useTheme();
 
   return (
-    <div className={styles.shell}>
+    <div className={fill ? styles.shellFill : styles.shell}>
       <header className={styles.header}>
         <NavLink to="/" className={styles.brand} aria-label="YIXIN 信笺 首页">
           <span className={styles.brandMark} aria-hidden="true">
@@ -86,11 +102,20 @@ export function AppShell({ children }: AppShellProps) {
         </div>
       </header>
 
-      <main className={styles.main}>{children}</main>
+      <main
+        className={[bleed ? styles.mainBleed : styles.main, fill ? styles.mainFill : ""]
+          .filter((name) => name.length > 0)
+          .join(" ")}
+      >
+        {children}
+      </main>
 
-      <footer className={styles.footer}>
-        <span>YIXIN 信笺 · 每封信都有唯一编号</span>
-      </footer>
+      {/* 出血页与整屏页都不渲染页脚：它们要占满视口，页脚只会挤掉可用高度 */}
+      {bleed || fill ? null : (
+        <footer className={styles.footer} data-app-footer>
+          <span>YIXIN 信笺 · 每封信都有唯一编号</span>
+        </footer>
+      )}
     </div>
   );
 }

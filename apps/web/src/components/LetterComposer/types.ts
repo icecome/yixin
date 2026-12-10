@@ -100,10 +100,25 @@ export interface LetterComposerProps {
   onImageInsert?: () => void;
   /** Markdown 导入插槽（未传则不渲染导入按钮） */
   onMarkdownImport?: () => void;
-  /** 正文字号：决定每行字数（行距由纸张决定，不随字号变） */
+  /** 正文字号：决定行数与每行字数（见 computeGrid） */
   letterSize?: import('../../features/letter-font/use-letter-size').LetterSize;
   /** 版式：横排 / 竖排 */
   letterLayout?: import('../../features/letter-font/use-letter-layout').LetterLayout;
-  /** 纸张预设 id；不传用默认（仿古红八行） */
+  /** 纸张颜色预设 id；不传用默认（朱砂笺） */
   paperId?: string;
+  /**
+   * 纸面尺寸（可选）。
+   *
+   * 不传时组件自己量槽位高度推导；传了则以传入值为准。
+   * 写信页不传它，改用 {@link onSizeChange} 接收量测结果，
+   * 再把同一个对象交给预览视图——两边永远是同一张纸。
+   */
+  size?: import('../../lib/paper-preset').PaperSize;
+  /**
+   * 量出纸面尺寸后回调。
+   *
+   * 写作视图的槽位高度就是一页纸的高度；把结果交给父级，
+   * 预览视图复用同一尺寸，切换视图时纸张不会突然变大。
+   */
+  onSizeChange?: (size: import('../../lib/paper-preset').PaperSize) => void;
 }

@@ -75,3 +75,10 @@ a:hover {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* [hidden] 必须是 display:none —— 浏览器默认样式会被组件里的
+ * display:grid / flex 覆盖，导致「写作 / 预览」切换时两个视图同时占位。
+ * 这是写信页切换逻辑的关键前提。 */
+[hidden] {
+  display: none !important;
+}

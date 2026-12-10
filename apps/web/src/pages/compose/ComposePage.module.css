@@ -1,28 +1,38 @@
+/* 写信页
+ *
+ * 布局要点：
+ *   .page 高度由 useFitHeight 实测给出（视口 - 页脚 - 间距），
+ *   所以整页恰好一屏，页面本身不出现纵向滚动条。
+ *   .body 与 .previewBody 二选一显示（hidden 切换），两者高度都吃满剩余空间，
+ *   纸张尺寸因此只由「可用高度」决定，切换视图时纸张不变。
+ */
+
 .page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-2);
+  /* 吃满 main 的剩余高度：AppShell 在 /compose 用 fill 模式，
+   * main 是 flex 列且高度确定，这里 flex:1 才能把「一屏一页」落到实处。 */
+  flex: 1;
+  min-height: 0;
 }
 
 .head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .title {
   margin: 0;
   font-family: var(--font-sans);
-  font-size: var(--font-size-3xl);
+  /* 页标题只是定位用，字号收小一档，把高度让给纸张 */
+  font-size: var(--font-size-xl);
+  line-height: 1.15;
   color: var(--text-primary);
-}
-
-.lead {
-  margin: var(--space-2) 0 0;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
 }
 
 .headActions {
@@ -64,11 +74,32 @@
   outline-offset: 2px;
 }
 
+.roleNote {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* ── 提示条 ── */
+.replyHint {
+  flex-shrink: 0;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
 .draftBar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
@@ -91,8 +122,83 @@
   outline-offset: 2px;
 }
 
-/* 开关行：原生 checkbox + 文案，命中区靠 label 扩展 */
-/* ── 侧栏 tab（信件信息 / 排版）── */
+/* ── 写作视图：纸张列 + 侧栏 ── */
+.body {
+  display: grid;
+  /* 纸张列 auto：宽度由纸张撑开，纸与侧栏紧邻，整组居中。
+   * 纸张宽度只由高度派生（见 use-sheet-size），不读列宽，因此没有循环依赖。 */
+  grid-template-columns: auto 320px;
+  gap: var(--space-4);
+  align-items: stretch;
+  justify-content: center;
+  flex: 1;
+  min-height: 0;
+}
+
+.composerColumn {
+  display: flex;
+  flex-direction: column;
+  /* 纸张宽度由高度按 B5 比例派生，通常比列宽窄；
+   * 居中让左右留白均分，避免「纸挤在左边、右边一大片空」。 */
+  align-items: center;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* ── 预览视图 ── */
+.previewBody {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  justify-content: center;
+}
+
+/* ── 侧栏 ── */
+.side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.sideCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  /* 侧栏不超视口：内容多时自身滚动，不把页面撑高 */
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+/* 字数与网格：侧栏顶部的一行元信息 */
+.sideMeta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.sideMetaCount {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.sideMetaGrid {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 .sideTabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -100,11 +206,12 @@
   padding: 3px;
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
+  flex-shrink: 0;
 }
 
 .sideTab,
 .sideTabActive {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-3);
   border: 0;
   border-radius: calc(var(--radius-sm) - 3px);
   background: transparent;
@@ -126,7 +233,16 @@
   outline-offset: 2px;
 }
 
-/* ── 正文字体切换 ── */
+/* 侧栏内容区：可滚动，操作按钮固定在底部 */
+.sideBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ── 字体 / 字号 / 纸张 / 版式 ── */
 .fontField {
   margin: 0;
   padding: 0;
@@ -137,7 +253,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .fontOption,
@@ -145,8 +261,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-2);
+  gap: 2px;
+  padding: var(--space-1);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
@@ -162,12 +278,11 @@
   background: var(--accent-soft);
 }
 
-/* 字号选择：三档并排，样张用「字」直观展示大小 */
 .sizeOptions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .sizeOption,
@@ -175,8 +290,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-2);
+  gap: 2px;
+  padding: var(--space-1);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
@@ -194,16 +309,16 @@
 
 .sizeSample {
   font-family: var(--font-letter);
-  line-height: 1.2;
+  line-height: 1.1;
   color: var(--text-primary);
 }
 
-/* 纸张选择：缩略图 + 名称 */
+/* 纸张选择：4 列，缩略图只表达颜色 */
 .paperGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .paperOption,
@@ -211,8 +326,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-1);
+  gap: 2px;
+  padding: var(--space-1);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
@@ -228,26 +343,27 @@
   background: var(--accent-soft);
 }
 
-/* 纸张缩略：用渐变画竖线，直观表达「几行」 */
+/* 纸张缩略：色块 + 同色边框，表达纸面颜色 */
 .paperSwatch {
-  width: 32px;
-  height: 40px;
+  width: 28px;
+  height: 34px;
   border-style: solid;
+  border-width: 2px;
   border-radius: 1px;
 }
 
-/* 版式示意：横排显示「字」正立，竖排显示「字」旋转为竖写 */
+/* 版式示意：横排「字」正立，竖排「字」竖写 */
 .layoutSample,
 .layoutSampleVertical {
   font-family: var(--font-letter);
-  font-size: 18px;
-  line-height: 1.2;
+  font-size: 16px;
+  line-height: 1.1;
   color: var(--text-primary);
 }
 
 .layoutSampleVertical {
   writing-mode: vertical-rl;
-  height: 1.4em;
+  height: 1.3em;
 }
 
 /* 原生 radio 保留可访问性，视觉隐藏 */
@@ -269,14 +385,49 @@
 }
 
 .fontSample {
-  font-size: var(--font-size-lg);
-  line-height: 1.2;
+  font-size: var(--font-size-md);
+  line-height: 1.1;
   color: var(--text-primary);
 }
 
 .fontLabel {
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* ── 表单 ── */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.input {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.input[readonly] {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--state-error);
+  box-shadow: 0 0 0 3px var(--state-error-soft);
 }
 
 .switchRow {
@@ -301,80 +452,11 @@
   outline-offset: 2px;
 }
 
-.roleNote {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-pill);
-  background: var(--bg-subtle);
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-}
-
-.layout {
-  display: grid;
-  /* 纸张列按内容宽度收缩（auto），剩余空间给侧栏右侧留白，
-   * 这样纸张与侧栏之间不会出现大片空白 */
-  grid-template-columns: auto 340px;
-  gap: var(--space-4);
-  align-items: start;
-  justify-content: start;
-}
-
-.side {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.sideCard {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-5);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
-.sideTitle {
-  margin: 0;
-  font-size: var(--font-size-lg);
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.label {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.input {
-  width: 100%;
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font-size: var(--font-size-md);
-}
-
-.input[readonly] {
-  background: var(--bg-subtle);
-  color: var(--text-secondary);
-}
-
-.input[aria-invalid='true'] {
-  border-color: var(--state-error);
-  box-shadow: 0 0 0 3px var(--state-error-soft);
-}
-
 .hint {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
+  line-height: 1.4;
 }
 
 .error {
@@ -383,11 +465,12 @@
   font-size: var(--font-size-sm);
 }
 
+/* ── 编号占位 ── */
 .stampBox {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-4);
+  gap: 2px;
+  padding: var(--space-2);
   border: 1px dashed var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
@@ -404,14 +487,17 @@
 .stampValue {
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
   font-weight: 700;
   letter-spacing: var(--tracking-wider);
 }
 
+/* ── 操作区：固定在侧栏底部 ── */
 .actions {
   display: grid;
   gap: var(--space-2);
+  flex-shrink: 0;
+  margin-top: auto;
 }
 
 .primary {
@@ -423,23 +509,17 @@
 }
 
 @media (max-width: 1023px) {
-  .layout {
+  .body {
     grid-template-columns: 1fr;
+  }
+
+  .side {
+    max-height: 42vh;
   }
 }
 
 @media (max-width: 767px) {
   .sideCard {
-    padding: var(--space-4);
+    padding: var(--space-3);
   }
-}
-
-.replyHint {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-left: 2px solid var(--accent);
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
 }

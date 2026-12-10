@@ -322,12 +322,14 @@ describe('写信页 · 侧栏分组', () => {
     expect(screen.getByLabelText('落款').closest('[hidden]')).not.toBeNull();
   });
 
-  it('寄出按钮在两组都可见', () => {
+  it('寄出按钮只在信件信息页出现，排版页不显示', () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
     expect(screen.getByRole('button', { name: '寄出这封信' })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: '排版' }));
+    expect(screen.queryByRole('button', { name: '寄出这封信' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: '信件信息' }));
     expect(screen.getByRole('button', { name: '寄出这封信' })).toBeTruthy();
   });
 });
