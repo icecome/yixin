@@ -61,6 +61,8 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
     NODE_ENV: 'test',
     // 测试默认关闭限流（F-01 限流用例显式打开）
     AUTH_RATE_LIMIT_MAX: '0',
+    // 公共发信限流默认关闭；限流用例显式打开
+    PUBLIC_SEND_RATE_LIMIT_MAX: '0',
     BCRYPT_ROUNDS: '4',
     DEV_AUTH_ENABLED: 'true',
     JWT_SECRET: 'test-secret',

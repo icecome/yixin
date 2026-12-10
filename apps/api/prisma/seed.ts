@@ -72,6 +72,10 @@ async function main(): Promise<void> {
     const sealedAt = new Date(sentAt.getTime() - 2 * 60 * 1000);
     const recallDeadlineAt = new Date(sentAt.getTime() + 30 * 60 * 1000);
 
+    // 邮箱快照：新展示层按邮箱聚合往来，历史信件必须一并补上
+    const senderEmail = DEV_USERS.find((u) => u.id === seed.senderId)?.email ?? null;
+    const recipientEmail = DEV_USERS.find((u) => u.id === seed.recipientId)?.email ?? null;
+
     const etaSnapshot = JSON.stringify({
       etaAt: etaAt.toISOString(),
       baseHours: 24,
@@ -100,6 +104,13 @@ async function main(): Promise<void> {
         rootLetterId: seed.id,
         subject: seed.subject,
         contentMd: seed.contentMd,
+        contentText: seed.contentMd,
+        letterNo: seed.letterNo,
+        fromEmail: senderEmail,
+        toEmail: recipientEmail,
+        fromAccountEmail: senderEmail,
+        source: 'ACCOUNT',
+        visibility: 'private',
         status: seed.status,
         version: 4,
         envelopeType: seed.envelopeType,
@@ -121,6 +132,12 @@ async function main(): Promise<void> {
       update: {
         status: seed.status,
         deliveredAt,
+        // 历史数据补编号与邮箱（迁移期兼容）
+        letterNo: seed.letterNo,
+        fromEmail: senderEmail,
+        toEmail: recipientEmail,
+        fromAccountEmail: senderEmail,
+        contentText: seed.contentMd,
       },
     });
 

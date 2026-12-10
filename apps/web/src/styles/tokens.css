@@ -1,46 +1,243 @@
-/* apps/web/src/styles/tokens.css —— 唯一主题真源，组件不得硬编码颜色 */
+/* apps/web/src/styles/tokens.css —— 唯一主题真源，组件不得硬编码颜色
+ *
+ * 视觉口径（已确认）：
+ * - 主色：中性石墨灰阶（无蓝 / 绿 / 红倾向）
+ * - 强调色：紫檀（#6D4C7D / 暗色 #C9ADE0）
+ * - 蓝绿红只能作为辅助状态色，禁止用作主色或强调色
+ *
+ * 明暗主题通过 html[data-theme] 切换；首屏脚本在 index.html 内联执行防闪白。
+ *
+ * 结构（按风格重构规范）：
+ *   表面 4 / 文字 3 / 描边 2 / 强调 5 / 语义 6 / 焦点 1 / 遮罩 1
+ *   阴影 2（只给浮起层）/ 圆角 4 / 间距 9 / 语义尺寸 5
+ *   字体族 3 / 字号 8 / 字重 4 / 行高 4 / 字距 3 / 版面 3 / 动效 4
+ */
 :root {
-  /* 纸 —— 底色层次（由浅到深） */
-  --paper-0: #fdfcf8;
-  --paper-1: #f7f4ec;
-  --paper-2: #efeade;
-  --paper-edge: #e0d9c8;
+  color-scheme: light;
 
-  /* 墨 —— 文字层级 */
-  --ink-900: #1f1c18;
-  --ink-700: #3d3833;
-  --ink-500: #6b635a;
-  --ink-300: #a39a8e;
+  /* ═══ 表面 ═══ */
+  --bg-paper: #ececec;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f5f5f5;
+  --bg-sunken: #e4e4e4;
 
-  /* 留白 —— 间距刻度 */
+  /* ═══ 文字（三级）═══ */
+  --text-primary: #1a1a1a;
+  --text-secondary: #5a5a5a;
+  /* 4.86:1 on bg-paper，越过 4.5 门槛（原 #6f6f6f = 4.25） */
+  --text-muted: #666666;
+
+  /* ═══ 信纸衬底 ═══
+   * 纸张尺寸、界栏颜色、纸面底色都是「纸张预设」的属性，
+   * 由 lib/paper-preset.ts 定义并以内联 CSS 变量下发（--sheet-* / --rule-*）。
+   * 这里只保留纸张外面那层衬底色，它不随预设变化。
+   */
+  --paper-mat: #e8e3d9;
+
+  /* ═══ 描边 ═══ */
+  /* 交互元素边界，4.54:1 on surface */
+  --border: #767676;
+  /* 卡片 / 分隔线，3.64:1 on surface（原 #d6d6d6 = 1.45，卡片边界几乎不可见） */
+  --border-soft: #868686;
+
+  /* ═══ 强调（紫檀）═══ */
+  --accent: #6d4c7d;
+  --accent-hover: #583c66;
+  --accent-active: #46304f;
+  --accent-ink: #ffffff;
+  --accent-soft: #f0e9f4;
+
+  /* ═══ 语义（仅状态，不作强调）═══ */
+  --state-ok: #147a45;
+  --state-ok-soft: #e8f3ec;
+  --state-warn: #8a6410;
+  --state-warn-soft: #f7f0dd;
+  --state-error: #c5221f;
+  --state-error-soft: #fcecea;
+
+  /* ═══ 焦点与遮罩 ═══ */
+  --focus-ring: #6d4c7d;
+  --scrim: rgba(26, 26, 26, 0.48);
+
+  /* ═══ 纹理（信纸格线）═══ */
+  --grid-line: rgba(26, 26, 26, 0.04);
+
+  /* ═══ 阴影（只用于浮起层：下拉、弹窗、Toast）═══ */
+  --shadow-raised: 0 4px 12px rgba(26, 26, 26, 0.08);
+  --shadow-modal: 0 12px 36px rgba(26, 26, 26, 0.16);
+
+  /* ═══ 形状 ═══ */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* ═══ 间距（4pt 基准）═══ */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
+  --space-7: 40px;
   --space-8: 48px;
   --space-10: 64px;
 
-  /* 语义色 */
-  --accent-seal: #a8452f;
-  --accent-ink: #2f4858;
-  --state-ok: #4a6b4a;
-  --state-warn: #a8802f;
-  --state-error: #a8452f;
+  /* ═══ 语义尺寸 ═══ */
+  --touch-target: 44px;
+  --control-height-sm: 36px;
+  --control-height-md: 44px;
+  --control-height-lg: 52px;
+  --card-padding: 20px;
 
-  /* 形状与动效 */
-  --radius-sm: 2px;
-  --radius-md: 4px;
-  --shadow-paper: 0 1px 2px rgba(31, 28, 24, 0.06), 0 6px 16px rgba(31, 28, 24, 0.05);
-  --ease-slow: cubic-bezier(0.2, 0.7, 0.3, 1);
-  --dur-normal: 240ms;
-  --dur-slow: 480ms;
+  /* ── 字体族 ──
+   * 全局默认非衬线：界面、按钮、标签一律 --font-sans。
+   * 信件正文使用 --font-letter，由写信页侧栏切换（霞鹜文楷 / 朱雀仿宋）。
+   *
+   * 回退链末端保留系统字体：字体分片未命中时（生僻字、符号）仍有可读字形。
+   */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', system-ui, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Consolas, monospace;
 
-  /* 字体 */
-  --font-serif: 'Songti SC', 'Source Han Serif SC', Georgia, serif;
-  --font-sans: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-  --leading-letter: 1.9;
-  --max-letter-width: 68ch;
+  /* 信件正文字体（可切换） */
+  --font-letter-kai:
+    'LXGW WenKai Screen', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', system-ui, sans-serif;
+  --font-letter-fangsong:
+    'Zhuque Fangsong', 'FangSong', 'STFangsong', system-ui, sans-serif;
+
+  /* 当前生效的信件字体：由 html[data-letter-font] 覆盖 */
+  --font-letter: var(--font-letter-kai);
+
+  /* ── 信件正文字号（三档）──
+   * 只作用于「用户写的字」：编辑器正文与标题、信纸、详情页正文与标题。
+   * 界面元素（导航、按钮、表单标签）不跟随，避免整页缩放。
+   * 默认中号（19px / 30px）：用户反馈小号偏小，中号作为新的基准。
+   */
+  --font-letter-body: 19px;
+  --font-letter-title: 30px;
+
+  /* ═══ 字号（8 级，全部 >= 12px）═══ */
+  --font-size-xs: 12px;
+  --font-size-sm: 13px;
+  --font-size-md: 15px;
+  --font-size-lg: 17px;
+  --font-size-xl: 20px;
+  --font-size-2xl: 26px;
+  --font-size-3xl: 30px;
+  --font-size-4xl: clamp(32px, 4vw, 52px);
+
+  /* ═══ 字重（4 级）═══ */
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* ═══ 行高（4 级）═══ */
+  --line-height-tight: 1.2;
+  --line-height-snug: 1.4;
+  --line-height-normal: 1.6;
+  --line-height-letter: 1.9;
+
+  /* ═══ 字距（3 级 + 2 个组件常量）═══ */
+  --tracking-normal: 0;
+  --tracking-wide: 0.04em;
+  --tracking-wider: 0.08em;
+  /* 品牌字标：仅用于 YIXIN / 迟素等字标 */
+  --tracking-brand: 0.12em;
+  /* 编号邮戳：仅用于 LETTER NO. 标签 */
+  --tracking-stamp: 0.18em;
+
+  /* ═══ 版面 ═══ */
+  --measure: 65ch;
+  --max-letter-width: 34em;
+  --container-max: 1200px;
+
+  /* ═══ 动效 ═══ */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --dur-fast: 120ms;
+  --dur-normal: 200ms;
+  --dur-slow: 320ms;
+
+}
+
+/* ── 信件正文字体切换 ──
+ * 由写信页侧栏写入 html[data-letter-font]，默认楷体。
+ * 只影响 --font-letter 的使用者（信件正文、信纸预览、详情页正文）。
+ */
+html[data-letter-font='kai'] {
+  --font-letter: var(--font-letter-kai);
+}
+
+html[data-letter-font='fangsong'] {
+  --font-letter: var(--font-letter-fangsong);
+}
+
+/* ── 信件正文字号切换 ──
+ * 三档同步放大正文与标题，行高用相对值随字号自动伸缩。
+ * 大档 22px 仍低于 24px，不需要额外的行宽补偿。
+ */
+html[data-letter-size='sm'] {
+  --font-letter-body: 17px;
+  --font-letter-title: 26px;
+}
+
+html[data-letter-size='md'] {
+  --font-letter-body: 19px;
+  --font-letter-title: 30px;
+}
+
+html[data-letter-size='lg'] {
+  --font-letter-body: 22px;
+  --font-letter-title: 34px;
+}
+
+/* ── 信件版式切换 ──
+ * 横排（默认）与竖排（仿古，从右向左、自上而下）。
+ * 具体排版规则在 LetterComposer / LetterPaper / LetterDetailPage 各自的
+ * `:global(html[data-letter-layout='vertical'])` 块里，因为需要改的
+ * 属性（writing-mode、border 方向、margin 方向）都是组件级的。
+ */
+
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-paper: #121212;
+  --bg-surface: #1c1c1c;
+  --bg-subtle: #242424;
+  --bg-sunken: #0e0e0e;
+
+  --text-primary: #f5f5f5;
+  --text-secondary: #b0b0b0;
+  --text-muted: #9a9a9a;
+
+  --border: #8a8a8a;
+  /* 3.44:1 on surface（原 #3a3a3a = 1.50） */
+  --border-soft: #707070;
+
+  /* 信纸衬底：深色下用更暗的底，衬托纸面 */
+  --paper-mat: #131211;
+
+  --accent: #c9ade0;
+  --accent-hover: #dcc3ee;
+  --accent-active: #e8d8f5;
+  --accent-ink: #1a1020;
+  --accent-soft: #2a1f33;
+
+  --state-ok: #7dd7a3;
+  --state-ok-soft: #153326;
+  --state-warn: #e3c072;
+  --state-warn-soft: #33280f;
+  --state-error: #ff9e9e;
+  --state-error-soft: #3a1b1b;
+
+  --focus-ring: #c9ade0;
+  --scrim: rgba(0, 0, 0, 0.64);
+
+  --grid-line: rgba(245, 245, 245, 0.05);
+
+  --shadow-raised: 0 4px 12px rgba(0, 0, 0, 0.32);
+  --shadow-modal: 0 12px 36px rgba(0, 0, 0, 0.48);
 }

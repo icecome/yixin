@@ -13,18 +13,18 @@
 
 .title {
   margin: 0;
-  font-family: var(--font-serif);
-  font-size: calc(var(--space-6) - 6px);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-2xl);
   font-weight: 500;
-  color: var(--ink-900);
-  letter-spacing: 0.1em;
+  color: var(--text-primary);
+  letter-spacing: var(--tracking-brand);
 }
 
 .hint {
   margin: 0;
-  font-size: calc(var(--space-3));
-  color: var(--ink-500);
-  line-height: 1.8;
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  line-height: var(--line-height-letter);
 }
 
 .section {
@@ -32,31 +32,31 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-4) var(--space-5);
-  background: var(--paper-1);
-  border: 1px solid var(--paper-edge);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
   border-radius: var(--radius-md);
 }
 
 .sectionTitle {
   margin: 0;
-  font-size: calc(var(--space-3));
-  color: var(--ink-700);
-  letter-spacing: 0.08em;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  letter-spacing: var(--tracking-wider);
 }
 
 .sectionHint {
   margin: 0;
-  font-size: calc(var(--space-3) - 2px);
-  color: var(--ink-300);
-  line-height: 1.7;
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  line-height: var(--line-height-normal);
 }
 
 .input {
   font: inherit;
-  font-size: calc(var(--space-3) + 1px);
-  color: var(--ink-900);
-  background: var(--paper-0);
-  border: 1px solid var(--paper-edge);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
   border-radius: var(--radius-md);
   padding: var(--space-2) var(--space-3);
 }
@@ -70,7 +70,7 @@
   composes: input;
   min-height: 76px;
   resize: vertical;
-  line-height: 1.8;
+  line-height: var(--line-height-letter);
 }
 
 .select {
@@ -87,7 +87,7 @@
 .avatarOption {
   appearance: none;
   border: 1px solid transparent;
-  background: var(--paper-0);
+  background: var(--bg-surface);
   border-radius: var(--radius-md);
   padding: var(--space-2);
   display: flex;
@@ -103,13 +103,12 @@
 }
 
 .avatarActive {
-  border-color: var(--ink-900);
-  box-shadow: var(--shadow-paper);
+  border-color: var(--text-primary);
 }
 
 .avatarLabel {
-  font-size: calc(var(--space-3) - 3px);
-  color: var(--ink-500);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
 }
 
 .chips {
@@ -120,21 +119,21 @@
 
 .chip {
   appearance: none;
-  border: 1px solid var(--paper-edge);
-  background: var(--paper-0);
-  color: var(--ink-700);
+  border: 1px solid var(--border-soft);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
   font: inherit;
-  font-size: calc(var(--space-3) - 1px);
+  font-size: var(--font-size-xs);
   padding: var(--space-1) var(--space-3);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   transition: border-color 160ms var(--ease-slow), background-color 160ms var(--ease-slow);
 }
 
 .chipActive {
-  border-color: var(--ink-900);
-  background: var(--ink-900);
-  color: var(--paper-0);
+  border-color: var(--text-primary);
+  background: var(--text-primary);
+  color: var(--bg-surface);
 }
 
 .chip:disabled {
@@ -144,23 +143,23 @@
 
 .fieldError {
   margin: 0;
-  font-size: calc(var(--space-3) - 2px);
+  font-size: var(--font-size-xs);
   color: var(--state-error);
 }
 
 .error {
   margin: 0;
   padding: var(--space-2) var(--space-3);
-  font-size: calc(var(--space-3) - 1px);
+  font-size: var(--font-size-xs);
   color: var(--state-error);
-  background: color-mix(in srgb, var(--state-error) 8%, var(--paper-0));
+  background: color-mix(in srgb, var(--state-error) 8%, var(--bg-surface));
   border-left: 2px solid var(--state-error);
   border-radius: var(--radius-sm);
 }
 
 .success {
   margin: 0;
-  font-size: calc(var(--space-3) - 1px);
+  font-size: var(--font-size-xs);
   color: var(--state-ok);
 }
 
@@ -171,30 +170,10 @@
 }
 
 .primary {
-  appearance: none;
-  border: 1px solid var(--ink-900);
-  background: var(--ink-900);
-  color: var(--paper-0);
-  font: inherit;
-  font-size: calc(var(--space-3) + 1px);
-  padding: var(--space-2) var(--space-5);
-  border-radius: var(--radius-md);
-  cursor: pointer;
+  composes: btnPrimary btnMd from '../../styles/buttons.module.css';
 }
 
-.primary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
 
 .ghost {
-  appearance: none;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: calc(var(--space-3) - 1px);
-  color: var(--ink-500);
-  cursor: pointer;
-  text-decoration: underline;
-  padding: 0;
+  composes: btnGhost btnMd from '../../styles/buttons.module.css';
 }

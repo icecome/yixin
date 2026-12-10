@@ -14,19 +14,19 @@
 
 .title {
   margin: 0;
-  font-family: var(--font-serif);
-  font-size: calc(var(--space-6) - 6px);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-2xl);
   font-weight: 500;
-  color: var(--ink-900);
-  letter-spacing: 0.12em;
+  color: var(--text-primary);
+  letter-spacing: var(--tracking-brand);
 }
 
 .tabs {
   display: inline-flex;
   gap: var(--space-1);
   padding: 2px;
-  background: var(--paper-2);
-  border-radius: 999px;
+  background: var(--bg-sunken);
+  border-radius: var(--radius-pill);
 }
 
 .tab {
@@ -34,22 +34,21 @@
   border: 0;
   background: transparent;
   font: inherit;
-  font-size: calc(var(--space-3) + 1px);
-  color: var(--ink-500);
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
   padding: var(--space-1) var(--space-4);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   transition: background-color 160ms var(--ease-slow), color 160ms var(--ease-slow);
 }
 
 .tab:hover {
-  color: var(--ink-900);
+  color: var(--text-primary);
 }
 
 .tabActive {
-  background: var(--paper-0);
-  color: var(--ink-900);
-  box-shadow: var(--shadow-paper);
+  background: var(--bg-surface);
+  color: var(--text-primary);
 }
 
 .list {
@@ -69,22 +68,22 @@
   margin: 0;
   padding: var(--space-8);
   text-align: center;
-  color: var(--ink-300);
+  color: var(--text-muted);
 }
 
 .error {
   margin: 0;
   color: var(--state-error);
-  font-size: calc(var(--space-3) - 1px);
+  font-size: var(--font-size-xs);
 }
 
 .cta {
   display: inline-block;
   text-decoration: none;
-  border: 1px solid var(--ink-900);
-  background: var(--ink-900);
-  color: var(--paper-0);
-  font-size: calc(var(--space-3) + 1px);
+  border: 1px solid var(--text-primary);
+  background: var(--text-primary);
+  color: var(--bg-surface);
+  font-size: var(--font-size-sm);
   padding: var(--space-2) var(--space-5);
   border-radius: var(--radius-md);
 }

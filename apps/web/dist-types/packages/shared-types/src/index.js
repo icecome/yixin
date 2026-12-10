@@ -9,4 +9,5 @@ export * from './eta';
 export * from './recall';
 export * from './permissions';
 export * from './api-contracts';
+export * from './public-letter';
 export * from './dev-fixtures';

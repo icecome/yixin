@@ -1,0 +1,88 @@
+.page {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-6) 0;
+}
+
+.panel {
+  width: 100%;
+  max-width: 720px;
+  padding: var(--space-6);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.title {
+  margin: var(--space-3) 0 var(--space-3);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-3xl);
+  color: var(--text-primary);
+}
+
+.lead {
+  margin: 0 0 var(--space-5);
+  color: var(--text-secondary);
+  font-size: var(--font-size-md);
+}
+
+.form {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  letter-spacing: var(--tracking-wider);
+  text-transform: uppercase;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--state-error);
+  box-shadow: 0 0 0 3px var(--state-error-soft);
+}
+
+.primary {
+  composes: btnPrimary btnMd from '../../styles/buttons.module.css';
+}
+
+
+
+.hint {
+  margin: var(--space-4) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.error {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--state-error);
+  border-radius: var(--radius-sm);
+  background: var(--state-error-soft);
+  color: var(--state-error);
+  font-size: var(--font-size-sm);
+}
+
+@media (max-width: 767px) {
+  .panel {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .form {
+    flex-direction: column;
+  }
+
+  .primary {
+    width: 100%;
+  }
+}

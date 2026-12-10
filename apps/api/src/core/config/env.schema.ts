@@ -24,8 +24,17 @@ export interface AppEnv {
   BCRYPT_ROUNDS: number;
   AUTH_RATE_LIMIT_WINDOW_MS: number;
   AUTH_RATE_LIMIT_MAX: number;
+  /** 匿名发信限流：窗口内每 IP 允许的封数（0 = 关闭） */
+  PUBLIC_SEND_RATE_LIMIT_MAX: number;
+  PUBLIC_SEND_RATE_LIMIT_WINDOW_MS: number;
   /** 开发态替身认证（x-dev-user）是否启用：仅在非 production 且显式开启时生效 */
   DEV_AUTH_ENABLED: boolean;
+  /** 图片附件单张上限（字节），默认 2MB */
+  ATTACHMENT_MAX_BYTES: number;
+  /** 单封信最多图片数，默认 3 */
+  ATTACHMENT_MAX_COUNT: number;
+  /** 附件落盘目录，相对 apps/api 或绝对路径 */
+  ATTACHMENT_DIR: string;
 }
 
 function readInt(raw: string | undefined, fallback: number): number {
@@ -40,6 +49,11 @@ function readFloat(raw: string | undefined, fallback: number): number {
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
   return parsed;
+}
+
+function readString(raw: string | undefined, fallback: string): string {
+  const trimmed = raw?.trim();
+  return trimmed !== undefined && trimmed.length > 0 ? trimmed : fallback;
 }
 
 function readBool(raw: string | undefined, fallback: boolean): boolean {
@@ -74,6 +88,11 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     BCRYPT_ROUNDS: readInt(source.BCRYPT_ROUNDS, 10),
     AUTH_RATE_LIMIT_WINDOW_MS: readInt(source.AUTH_RATE_LIMIT_WINDOW_MS, 60 * 1000),
     AUTH_RATE_LIMIT_MAX: readInt(source.AUTH_RATE_LIMIT_MAX, 10),
+    PUBLIC_SEND_RATE_LIMIT_MAX: readInt(source.PUBLIC_SEND_RATE_LIMIT_MAX, 10),
+    PUBLIC_SEND_RATE_LIMIT_WINDOW_MS: readInt(source.PUBLIC_SEND_RATE_LIMIT_WINDOW_MS, 60 * 1000),
     DEV_AUTH_ENABLED: readBool(source.DEV_AUTH_ENABLED, true),
+    ATTACHMENT_MAX_BYTES: readInt(source.ATTACHMENT_MAX_BYTES, 2 * 1024 * 1024),
+    ATTACHMENT_MAX_COUNT: readInt(source.ATTACHMENT_MAX_COUNT, 3),
+    ATTACHMENT_DIR: readString(source.ATTACHMENT_DIR, 'uploads'),
   };
 }

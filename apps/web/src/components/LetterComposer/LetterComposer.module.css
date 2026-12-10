@@ -1,0 +1,370 @@
+/* LetterComposer：信件编辑器
+ *
+ * 焦点策略：编辑区不画 outline 环（会干扰阅读）。
+ * 用彩色光标 + 标题下划线变色提供焦点指示，满足 WCAG 2.4.7 的可感知要求。
+ */
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  /* 与纸张同宽：工具栏、纸张、字数条左边缘对齐 */
+  width: var(--sheet-width);
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  min-height: 52px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.toolButton {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-normal) var(--ease-out),
+    border-color var(--dur-normal) var(--ease-out),
+    color var(--dur-normal) var(--ease-out);
+}
+
+.toolButton:hover:not(:disabled) {
+  background: var(--bg-surface);
+  border-color: var(--border);
+}
+
+.toolButton[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.toolButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 视觉 36px，命中区扩到 44x44 */
+.toolButton::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--touch-target) - var(--control-height-sm)) / -2);
+}
+
+.toolButton svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* content：纸张本体。
+ *
+ * 固定尺寸 + 界栏 + 双线内框，与 LetterPaper 的视觉完全一致——
+ * 写的时候看到的就是寄出去的样子。
+ *
+ * 横排 → 纵向（标题在上）；竖排 → row-reverse（标题在最右列）。
+ *
+ * 为什么纸张不含工具栏：工具栏是操作界面，不是纸的一部分。
+ * 把它放在纸外，编辑区高度才能正好等于一页内容区（656px）。
+ */
+/* content：纸张本体。
+ *
+ * 尺寸与界栏间距由 LetterComposer.tsx 内联下发（与 LetterPaper 同一套变量）：
+ *   --sheet-width / --sheet-height / --sheet-pad-x / --sheet-pad-y
+ *   --rule-pitch（界栏间距 = 内容区尺寸 / 行数，与字号无关）
+ *   --rule-color / --sheet-bg
+ */
+.content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--sheet-width);
+  height: var(--sheet-height);
+  min-height: 0;
+  padding: var(--sheet-pad-y) var(--sheet-pad-x);
+  overflow: hidden;
+  background-color: var(--sheet-bg);
+  border: 4px solid var(--rule-color);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, #000 10%, transparent),
+    0 12px 32px color-mix(in srgb, #000 12%, transparent);
+}
+
+/* 双线外框 */
+.frameDouble::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1.5px solid var(--rule-color);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+/* 界栏：横排横线，间距 = 行距；inset 与 padding 相等保证起点对齐 */
+.content::after {
+  content: '';
+  position: absolute;
+  inset: var(--sheet-pad-y) var(--sheet-pad-x);
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--rule-pitch) - 1px),
+    var(--rule-color) calc(var(--rule-pitch) - 1px),
+    var(--rule-color) var(--rule-pitch)
+  );
+  opacity: 0.55;
+}
+
+/* 空白笺：无界栏 */
+.noLines::after {
+  display: none;
+}
+
+/* 内容层叠在界栏之上 */
+.content > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 标题在纸张内：横排首行、竖排首列。
+ * 视觉上必须「融入纸张」——无边框、透明底、信件字体，
+ * 与正文同色同底。用外框的圆角白框会和黄底红线打架。 */
+.titleWrap {
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.titleInput {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-letter);
+  font-size: var(--font-letter-title);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--rule-pitch);
+  text-align: center;
+}
+
+/* 标题的焦点指示：只用底色微亮，不画边框 */
+.titleInput:focus,
+.titleInput:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--rule-color) 6%, transparent);
+}
+
+
+
+.editor {
+  flex: 1;
+  min-height: 0;
+  /* 无滚动条：信件是一页一页的，翻页由 scrollTop 编程控制（见 goToPage）。
+   * overflow: hidden 会同时禁掉用户滚动，这正是我们要的——一页就是一页，
+   * 想翻页请用底部按钮。滚轮也会被禁，避免误滚破坏「一页」的完整性。 */
+  overflow: hidden;
+  padding: 0;
+  font-family: var(--font-letter);
+  font-size: var(--font-letter-body);
+  /* 行高必须等于界栏间距，否则每行累积错位 */
+  line-height: var(--rule-pitch);
+  color: var(--text-primary);
+  /* 彩色光标：编辑区聚焦的唯一视觉信号，不画边框 */
+  caret-color: var(--accent);
+}
+
+/*
+ * 刻意不设置 :focus-visible 的 outline。
+ * 理由：正文是长文阅读区，2px 描边会把整块文字框住，干扰阅读；
+ * 光标本身已是最直接的焦点指示，工具栏按下态提供第二重反馈。
+ */
+.editor:focus,
+.editor:focus-visible {
+  outline: none;
+}
+
+.editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+/* 段落零 margin：界栏间距等于行高，任何额外 margin 都会累积错位 */
+.editor p {
+  margin: 0;
+}
+
+.editor blockquote {
+  margin: 0;
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--rule-color);
+  color: var(--text-secondary);
+}
+
+.editor ul,
+.editor ol {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.editor ul {
+  list-style: disc;
+}
+
+.editor ol {
+  list-style: decimal;
+}
+
+.editor a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.error {
+  color: var(--state-error);
+  font-size: var(--font-size-xs);
+}
+
+@media (max-width: 767px) {
+  .titleWrap {
+    padding: var(--space-4) var(--space-4) 0;
+  }
+
+  .editor {
+    min-height: 260px;
+    padding: var(--space-4);
+  }
+}
+
+/* ═══ 竖排（仿古）═══
+ * 书写方向：自上而下、列自右向左。
+ * 标题是「右起首列」而非顶部首行——对应横排的「首行」语义。
+ */
+:global(html[data-letter-layout='vertical']) .content {
+  flex-direction: row-reverse;
+  min-height: 0;
+}
+
+/* 竖排界栏：竖线，间距 = 列宽 = 行距 */
+:global(html[data-letter-layout='vertical']) .content::after {
+  background-image: repeating-linear-gradient(
+    to left,
+    transparent 0,
+    transparent calc(var(--rule-pitch) - 1px),
+    var(--rule-color) calc(var(--rule-pitch) - 1px),
+    var(--rule-color) var(--rule-pitch)
+  );
+}
+
+/* 竖排：标题作为右起首列，在纸张内 */
+:global(html[data-letter-layout='vertical']) .titleWrap {
+  display: flex;
+  flex-shrink: 0;
+  align-items: stretch;
+  padding: 0;
+}
+
+:global(html[data-letter-layout='vertical']) .titleInput {
+  width: auto;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  writing-mode: vertical-rl;
+  text-align: start;
+}
+
+:global(html[data-letter-layout='vertical']) .editor {
+  writing-mode: vertical-rl;
+  flex: 1;
+  max-height: none;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0;
+}
+
+:global(html[data-letter-layout='vertical']) .editor p {
+  margin: 0;
+}
+
+:global(html[data-letter-layout='vertical']) .editor blockquote {
+  margin: 0;
+  padding-left: 0;
+  padding-right: var(--space-3);
+  border-left: 0;
+  border-right: 2px solid var(--rule-color);
+}
+
+/* ── 编辑区翻页 ── */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.pagerButton {
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.pagerButton:hover:not(:disabled) {
+  border-color: var(--text-secondary);
+}
+
+.pagerButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pagerButton:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.pagerInfo {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}

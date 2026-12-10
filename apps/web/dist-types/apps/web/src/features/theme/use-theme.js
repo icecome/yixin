@@ -1,0 +1,59 @@
+/**
+ * 主题：明 / 暗双主题，跟随 `html[data-theme]`。
+ *
+ * 优先级：localStorage > prefers-color-scheme > light。
+ * 首屏防闪白由 `index.html` 的内联脚本完成（在 CSS 之前执行），
+ * 本模块只负责运行期切换与持久化，避免两处各写一套判定。
+ */
+import { useCallback, useEffect, useState } from 'react';
+/** localStorage 键名（与 index.html 内联脚本保持一致）。 */
+export const THEME_STORAGE_KEY = 'yixin-theme';
+function readStoredTheme() {
+    if (typeof window === 'undefined')
+        return null;
+    try {
+        const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+        return raw === 'dark' || raw === 'light' ? raw : null;
+    }
+    catch {
+        return null;
+    }
+}
+function readSystemTheme() {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function')
+        return 'light';
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+/** 解析当前应生效的主题。 */
+export function resolveInitialTheme() {
+    return readStoredTheme() ?? readSystemTheme();
+}
+/** 把主题写到 DOM 与 localStorage。 */
+export function applyTheme(theme) {
+    if (typeof document === 'undefined')
+        return;
+    document.documentElement.dataset.theme = theme;
+    try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    }
+    catch {
+        // 隐私模式：仅本次会话生效
+    }
+}
+/**
+ * 主题 hook：挂载时同步 DOM（内联脚本已设过一次，这里兜底），
+ * 卸载时不清理 —— 主题是全局状态，不应该随组件卸载回退。
+ */
+export function useTheme() {
+    const [theme, setThemeState] = useState(() => resolveInitialTheme());
+    useEffect(() => {
+        applyTheme(theme);
+    }, [theme]);
+    const setTheme = useCallback((next) => {
+        setThemeState(next);
+    }, []);
+    const toggle = useCallback(() => {
+        setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    }, []);
+    return { theme, toggle, setTheme };
+}

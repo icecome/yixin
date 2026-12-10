@@ -5,6 +5,7 @@ import 'reflect-metadata';
 import { config as loadDotenv } from 'dotenv';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { buildAppModule } from './app.module';
 import { loadEnv } from './core/config/env.schema';
 import { DomainExceptionFilter } from './core/filters/domain-exception.filter';
@@ -16,7 +17,12 @@ loadDotenv();
 
 async function bootstrap(): Promise<void> {
   const env = loadEnv(process.env);
-  const app = await NestFactory.create(buildAppModule(), { bufferLogs: false });
+  const app = await NestFactory.create<NestExpressApplication>(buildAppModule(), { bufferLogs: false });
+
+  // 放宽请求体上限：信件正文不设业务上限（超长走分块存储），
+  // 默认 100kb 会让长信在 body-parser 阶段直接 413，分块逻辑根本没机会执行。
+  app.useBodyParser('json', { limit: '8mb' });
+  app.useBodyParser('urlencoded', { limit: '8mb', extended: true });
 
   app.setGlobalPrefix('api/v1');
   app.enableCors({ origin: true, credentials: true });

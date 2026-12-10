@@ -90,10 +90,45 @@ model Relationship {
 }
 
 // ───────────────────────── 信件（权威状态机载体） ─────────────────────────
+//
+// 状态机描述「信怎么走」，与「人怎么看」是两条正交的线：
+// - 状态机字段（status / etaAt / openedAt / recallDeadlineAt ...）保持不变；
+// - 展示与寻址字段（letterNo / fromEmail / toEmail / source ...）是本轮新增的适配层。
+//
+// senderId / recipientId 可空：注册用户发信写用户 id + 邮箱快照；
+// 匿名用户只写邮箱，用户外键为空（不为外部邮箱创建影子账号）。
 model Letter {
   id                   String    @id
-  senderId             String    @map("sender_id")
-  recipientId          String    @map("recipient_id")
+  senderId             String?   @map("sender_id")
+  recipientId          String?   @map("recipient_id")
+
+  // ── 展示与寻址（公共编号 + 邮箱往来） ──
+  /// 公共编号，格式 YX-YYYYMMDD-XXXX；大小写归一后唯一
+  letterNo             String?   @unique @map("letter_no")
+  /// 发件展示邮箱：注册取账号邮箱，匿名取联系邮箱或「匿名访客」
+  fromEmail            String?   @map("from_email")
+  /// 收件邮箱（必填）
+  toEmail              String?   @map("to_email")
+  /// 匿名联系邮箱（仅作为回信线索，不创建账号）
+  contactEmail         String?   @map("contact_email")
+  /// 注册发件人的账号邮箱快照
+  fromAccountEmail     String?   @map("from_account_email")
+  /// 发件人落款：注册用户默认取 displayName，匿名用户可为空或自填
+  signature            String?   @map("signature")
+  /// 是否在信中向收件人展示发件邮箱（false 时展示昵称）
+  showEmail            Boolean   @default(true) @map("show_email")
+  /// ACCOUNT | ANONYMOUS
+  source               String    @default("ACCOUNT")
+  /// private | public
+  visibility           String    @default("private")
+  /// 富文本正文（入库前白名单清洗）
+  contentHtml          String?   @map("content_html")
+  /// 纯文本正文（搜索与摘要）
+  contentText          String?   @map("content_text")
+  /// 正文分块数：0 表示短文本走 contentHtml/contentText，>0 表示长文本走 chunks 表
+  contentChunkCount    Int       @default(0) @map("content_chunk_count")
+  /// 图片附件（与信同生命周期，删除信时级联删除）
+  attachments          LetterAttachment[]
   replyToId            String?   @map("reply_to_id") // 回信指向原信
   rootLetterId         String?   @map("root_letter_id") // 对话串根（thread_id）
   subject              String?
@@ -116,17 +151,20 @@ model Letter {
   updatedAt            DateTime  @updatedAt @map("updated_at")
   deletedAt            DateTime? @map("deleted_at")
 
-  sender    User         @relation("SentLetters", fields: [senderId], references: [id])
-  recipient User         @relation("ReceivedLetters", fields: [recipientId], references: [id])
+  sender    User?        @relation("SentLetters", fields: [senderId], references: [id])
+  recipient User?        @relation("ReceivedLetters", fields: [recipientId], references: [id])
   job       DeliveryJob?
   events    LetterEvent[]
   receipts  ReadReceipt[]
   versions  LetterVersion[]
+  chunks    LetterContentChunk[]
 
   @@index([senderId, status, updatedAt])
   @@index([recipientId, status, deliveredAt])
   @@index([rootLetterId])
   @@index([status, etaAt])
+  @@index([fromEmail, createdAt])
+  @@index([toEmail, createdAt])
   @@map("letters")
 }
 
@@ -183,6 +221,60 @@ model DeliveryJob {
 
   @@index([status, runAt])
   @@map("delivery_jobs")
+}
+
+// ───────────────────────── 正文分块（超长信件的分段存储） ─────────────────────────
+//
+// 为什么分段：SQLite 单行 TEXT 无硬上限，但单行过大会拖慢全表扫描。
+// 分块后单行体积可控，且未来迁移 PostgreSQL 时行大小仍合理。
+// 约定：contentChunkCount = 0 时读 Letter.contentHtml/contentText；
+//       > 0 时按 seq 升序拼接本表。
+model LetterContentChunk {
+  id        String   @id
+  letterId  String   @map("letter_id")
+  /// 从 0 开始的顺序号
+  seq       Int
+  /// html | text
+  kind      String
+  /// 分块内容（已清洗）
+  content   String
+  /// 该块纯文本字符数
+  charCount Int      @map("char_count")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  letter Letter @relation(fields: [letterId], references: [id], onDelete: Cascade)
+
+  @@unique([letterId, seq, kind], map: "uq_letter_chunk")
+  @@index([letterId])
+  @@map("letter_content_chunks")
+}
+
+// ───────────────────────── 图片附件 ─────────────────────────
+// 为什么单独存表而不内联进 contentHtml：base64 会让单张图膨胀成上百万字符，
+// 与分块存储（CHUNK_MAX_CHARS = 20000）直接冲突；且附件需要独立的鉴权与清理策略。
+model LetterAttachment {
+  id          String   @id
+  /// 为空表示「已上传待绑定」：写信阶段先落盘，寄出时再绑到信上
+  letterId    String?  @map("letter_id")
+  /// 磁盘上的存储名（hash + 扩展名），不对外暴露
+  storedName  String   @map("stored_name")
+  /// 原始文件名，展示用
+  originalName String  @map("original_name")
+  /// image/webp 等 MIME
+  mimeType    String   @map("mime_type")
+  /// 字节数
+  byteSize    Int      @map("byte_size")
+  /// 像素宽高（压平后），用于详情页预留占位避免抖动
+  width       Int
+  height      Int
+  /// 排序序号，按上传顺序
+  seq         Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  letter Letter? @relation(fields: [letterId], references: [id], onDelete: Cascade)
+
+  @@index([letterId])
+  @@map("letter_attachments")
 }
 
 // ───────────────────────── 阅读回执（幂等：letter+reader 唯一） ─────────────────────────

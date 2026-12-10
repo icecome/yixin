@@ -15,10 +15,10 @@ import { ClockService } from '../../core/clock/clock.service';
 import { PrismaService } from '../../core/prisma/prisma.service';
 
 export interface EtaSubject {
-  senderId: string;
+  senderId: string | null;
   senderCity: string | null;
   senderCountry: string | null;
-  recipientId: string;
+  recipientId: string | null;
   recipientCity: string | null;
   recipientCountry: string | null;
   isSystemRecipient: boolean;
@@ -64,6 +64,9 @@ export class LetterEtaService {
 
   /**
    * 按 letterId 计算 ETA 预览（含 meta 便于 explainLines）。
+   *
+   * 匿名信（senderId / recipientId 为 null）没有账号关系与城市信息，
+   * 直接按「初识 + 无距离信息」计算：ETA 只表达「慢一点」的节奏，不承担业务判定。
    */
   async previewByLetter(letterId: string): Promise<EtaPreview> {
     const letter = await this.prisma.letter.findUnique({
@@ -73,15 +76,18 @@ export class LetterEtaService {
     if (letter === null) {
       throw new Error(`letter not found for eta preview: ${letterId}`);
     }
-    const stage = await this.resolveStage(letter.senderId, letter.recipientId);
+    const stage =
+      letter.senderId !== null && letter.recipientId !== null
+        ? await this.resolveStage(letter.senderId, letter.recipientId)
+        : ('ACQUAINTED' as RelationStage);
     return this.preview({
       senderId: letter.senderId,
-      senderCity: letter.sender.city,
-      senderCountry: letter.sender.country,
+      senderCity: letter.sender?.city ?? null,
+      senderCountry: letter.sender?.country ?? null,
       recipientId: letter.recipientId,
-      recipientCity: letter.recipient.city,
-      recipientCountry: letter.recipient.country,
-      isSystemRecipient: letter.recipient.isSystem,
+      recipientCity: letter.recipient?.city ?? null,
+      recipientCountry: letter.recipient?.country ?? null,
+      isSystemRecipient: letter.recipient?.isSystem ?? false,
       stage,
     });
   }

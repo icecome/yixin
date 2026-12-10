@@ -1,44 +1,61 @@
 /* global.css —— 仅全局排版与工具类，组件样式一律走 *.module.css */
+html {
+  background: var(--bg-paper);
+}
+
 body {
-  background: var(--paper-0);
-  color: var(--ink-700);
+  margin: 0;
+  background-color: var(--bg-paper);
+  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 28px 28px;
+  color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.7;
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+  transition: background-color var(--dur-normal) var(--ease-slow), color var(--dur-normal) var(--ease-slow);
 }
 
 h1,
 h2,
 h3 {
-  color: var(--ink-900);
-  font-family: var(--font-serif);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--tracking-normal);
 }
 
 h1 {
-  font-size: 26px;
-  line-height: 1.4;
+  font-size: var(--font-size-3xl);
+  line-height: var(--line-height-snug);
 }
 
 h2 {
-  font-size: 20px;
-  line-height: 1.45;
+  font-size: var(--font-size-xl);
+  line-height: var(--line-height-snug);
 }
 
 h3 {
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-snug);
+}
+
+a {
+  color: var(--accent);
+}
+
+a:hover {
+  color: var(--accent-hover);
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 ::selection {
-  background: var(--paper-2);
-  color: var(--ink-900);
+  background: var(--accent-soft);
+  color: var(--text-primary);
 }
 
 .visually-hidden {
@@ -48,4 +65,13 @@ h3 {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

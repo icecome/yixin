@@ -4,26 +4,26 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-8) var(--space-5);
-  border: 1px dashed var(--paper-edge);
+  border: 1px solid var(--border-soft);
   border-radius: var(--radius-md);
-  background: linear-gradient(180deg, var(--paper-1), var(--paper-0));
+  background: var(--bg-surface);
   text-align: center;
 }
 
 .title {
   margin: 0;
-  font-family: var(--font-serif);
-  font-size: calc(var(--space-4) + 2px);
-  color: var(--ink-700);
-  letter-spacing: 0.04em;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-lg);
+  color: var(--text-secondary);
+  letter-spacing: var(--tracking-wide);
 }
 
 .description {
   margin: 0;
   max-width: var(--max-letter-width);
-  font-size: calc(var(--space-3) + 1px);
-  line-height: 1.7;
-  color: var(--ink-500);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+  color: var(--text-muted);
 }
 
 .action {

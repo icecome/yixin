@@ -3,10 +3,9 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-5);
-  background: var(--paper-0);
-  border: 1px solid var(--paper-edge);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-paper);
 }
 
 .header {
@@ -19,29 +18,29 @@
 
 .title {
   margin: 0;
-  font-family: var(--font-serif);
-  font-size: calc(var(--space-4) + 1px);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-lg);
   font-weight: 500;
-  color: var(--ink-700);
-  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  letter-spacing: var(--tracking-wide);
 }
 
 .eta {
   margin: 0;
-  font-size: calc(var(--space-3) + 1px);
-  color: var(--accent-ink);
+  font-size: var(--font-size-sm);
+  color: var(--accent);
 }
 
 .formula {
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  background: var(--paper-1);
-  border-left: 2px solid var(--accent-ink);
+  background: var(--bg-subtle);
+  border-left: 2px solid var(--accent);
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
-  font-size: calc(var(--space-3) + 1px);
-  color: var(--ink-700);
-  letter-spacing: 0.02em;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  letter-spacing: var(--tracking-normal);
 }
 
 .rows {
@@ -63,20 +62,20 @@
 .rowTotal dt {
   flex: none;
   width: 6em;
-  color: var(--ink-400, var(--ink-300));
-  font-size: calc(var(--space-3) - 1px);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
 }
 
 .row dd,
 .rowTotal dd {
   margin: 0;
-  color: var(--ink-700);
-  font-size: calc(var(--space-3) + 1px);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
 }
 
 .rowTotal {
   padding-top: var(--space-2);
-  border-top: 1px dashed var(--paper-edge);
+  border-top: 1px dashed var(--border-soft);
 }
 
 .rowTotal dd {
@@ -84,23 +83,23 @@
 }
 
 .reason {
-  color: var(--ink-300);
-  font-size: calc(var(--space-3) - 1px);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
 }
 
 .lines {
   margin: 0;
   padding-left: var(--space-4);
-  color: var(--ink-500);
-  font-size: calc(var(--space-3) - 1px);
-  line-height: 1.8;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-letter);
 }
 
 .note {
   margin: 0;
   padding-top: var(--space-2);
-  border-top: 1px dashed var(--paper-edge);
-  color: var(--ink-300);
-  font-size: calc(var(--space-3) - 1px);
-  line-height: 1.7;
+  border-top: 1px dashed var(--border-soft);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
 }

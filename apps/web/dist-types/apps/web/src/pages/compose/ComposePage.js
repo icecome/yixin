@@ -1,197 +1,146 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 /**
- * ComposePage：写长信 + 自动保存 + 封装（F-04 主页面）。
+ * 写信页：中心正文编辑器 + 右侧信息栏。
  *
- * 路由：
- * - `/compose` 新建草稿；
- * - `/compose?replyTo=<letterId>` 从某封信回信（带引用）；
- * - `/letters/:id/edit` 继续编辑既有草稿（刷新后从服务端 100% 还原）。
+ * 两种身份共用同一页面：
+ * - 匿名：收件邮箱必填，联系邮箱选填，寄出后得到编号；
+ * - 注册：发件邮箱自动带入账号邮箱，寄出的信进入当前邮箱的往来列表。
+ *
+ * 编辑器当前是受控富文本位（contenteditable），工具栏状态由选区实时同步；
+ * 生产可整体替换为 Tiptap（保持同一 onHtmlChange / onTextChange 契约即可）。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { EnvelopePicker } from '../../components/EnvelopePicker/EnvelopePicker';
-import { LetterEditor } from '../../components/LetterEditor/LetterEditor';
-import { QuoteBlock } from '../../components/QuoteBlock/QuoteBlock';
-import { SaveIndicator } from '../../components/SaveIndicator/SaveIndicator';
-import { useCreateLetter, useLetterDetail, useSealLetter, useUpdateDraft } from '../../features/letters/api';
-import { useDevUsers } from '../../features/session/use-session';
-import { useAutosave } from '../../features/letters/useAutosave';
+import { Link, useNavigate } from 'react-router-dom';
+import { countChars } from '../../lib/format';
 import { readErrorMessage } from '../../lib/http';
-import { useSessionStore } from '../../features/session/session-store';
-import { EmptyState } from '../../components/EmptyState/EmptyState';
+import { useCreatePublicLetter } from '../../features/letters/public-api';
+import { useCurrentUser, useIsAuthenticated } from '../../features/session/use-session';
 import styles from './ComposePage.module.css';
-/** 默认信封。 */
-const DEFAULT_ENVELOPE = 'LINEN';
+const TOOLS = [
+    { command: 'bold', label: '加粗', toggle: true, glyph: 'bold' },
+    { command: 'italic', label: '斜体', toggle: true, glyph: 'italic' },
+    { command: 'underline', label: '下划线', toggle: true, glyph: 'underline' },
+    { command: 'insertUnorderedList', label: '项目符号', toggle: true, glyph: 'ul' },
+    { command: 'insertOrderedList', label: '编号列表', toggle: true, glyph: 'ol' },
+    { command: 'formatBlock', label: '引用', value: 'blockquote', toggle: true, glyph: 'quote' },
+    { command: 'undo', label: '撤销', glyph: 'undo' },
+    { command: 'redo', label: '重做', glyph: 'redo' },
+];
+/** 工具栏图标（统一 18px / 1.6 stroke）。 */
+function ToolGlyph({ glyph }) {
+    switch (glyph) {
+        case 'bold':
+            return _jsx("strong", { "aria-hidden": "true", children: "B" });
+        case 'italic':
+            return _jsx("em", { "aria-hidden": "true", children: "I" });
+        case 'underline':
+            return _jsx("u", { "aria-hidden": "true", children: "U" });
+        case 'ul':
+            return (_jsxs("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", "aria-hidden": "true", children: [_jsx("circle", { cx: "5", cy: "7", r: "1" }), _jsx("circle", { cx: "5", cy: "12", r: "1" }), _jsx("circle", { cx: "5", cy: "17", r: "1" }), _jsx("path", { d: "M9 7h11M9 12h11M9 17h11" })] }));
+        case 'ol':
+            return (_jsx("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", "aria-hidden": "true", children: _jsx("path", { d: "M4 6h1v5M3 17h3l-3 3h3M9 7h11M9 12h11M9 17h11" }) }));
+        case 'quote':
+            return (_jsxs("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", "aria-hidden": "true", children: [_jsx("path", { d: "M7 7h5v5H7zM13 7h5v5h-5z" }), _jsx("path", { d: "M7 12c0 3 2 5 5 5" })] }));
+        case 'undo':
+            return (_jsxs("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", "aria-hidden": "true", children: [_jsx("path", { d: "M9 7 4 12l5 5" }), _jsx("path", { d: "M4 12h10a6 6 0 0 1 6 6" })] }));
+        case 'redo':
+            return (_jsxs("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.8", "aria-hidden": "true", children: [_jsx("path", { d: "m15 7 5 5-5 5" }), _jsx("path", { d: "M20 12H10a6 6 0 0 0-6 6" })] }));
+        default:
+            return null;
+    }
+}
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /**
  * 写信页。
  */
 export function ComposePage() {
-    const params = useParams();
-    const [search] = useSearchParams();
     const navigate = useNavigate();
-    const replyTo = search.get('replyTo');
-    const routeLetterId = params.id ?? null;
-    const currentUserId = useSessionStore((state) => state.userId);
-    const usersQuery = useDevUsers();
-    const detailQuery = useLetterDetail(routeLetterId);
-    const createMutation = useCreateLetter();
-    const updateMutation = useUpdateDraft();
-    const sealMutation = useSealLetter();
-    const [letter, setLetter] = useState(null);
-    const [subject, setSubject] = useState('');
-    const [contentMd, setContentMd] = useState('');
-    const [envelope, setEnvelope] = useState(DEFAULT_ENVELOPE);
-    const [recipientId, setRecipientId] = useState('');
-    const [notice, setNotice] = useState(null);
-    const [sealError, setSealError] = useState(null);
-    const [conflictLetter, setConflictLetter] = useState(null);
-    const bootstrappedRef = useRef(false);
-    const version = letter?.version ?? 0;
-    /** 保存成功：同步本地状态。 */
-    const handleSaved = useCallback((saved) => {
-        setLetter(saved);
-    }, []);
-    const handleConflict = useCallback((latest) => {
-        setConflictLetter(latest);
-    }, []);
-    const autosave = useAutosave({
-        letterId: letter?.id ?? null,
-        version,
-        onSaved: handleSaved,
-        onConflict: handleConflict,
-    });
-    // 1) 既有草稿：从服务端加载并回填（"刷新后 100% 还原"）。
-    useEffect(() => {
-        if (routeLetterId === null)
-            return;
-        const loaded = detailQuery.data;
-        if (loaded === undefined || loaded === null)
-            return;
-        if (letter !== null && letter.id === loaded.id && letter.version >= loaded.version)
-            return;
-        setLetter(loaded);
-        setSubject(loaded.subject ?? '');
-        setContentMd(loaded.contentMd);
-        setEnvelope(loaded.envelopeType ?? DEFAULT_ENVELOPE);
-        setRecipientId(loaded.recipient.id);
-        autosave.setVersion(loaded.version);
-        // autosave 的 setVersion 是稳定引用，无需进依赖。
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [routeLetterId, detailQuery.data]);
-    // 2) 新建草稿：进入页面即创建（保证"内容不会只存在于内存里"）。
-    useEffect(() => {
-        if (routeLetterId !== null)
-            return;
-        if (bootstrappedRef.current)
-            return;
-        if (currentUserId === null)
-            return;
-        const candidates = (usersQuery.data?.items ?? []).filter((item) => !item.isSystem && item.id !== currentUserId);
-        if (candidates.length === 0)
-            return;
-        if (replyTo === null) {
-            // 普通新信：默认收件人取第一个可写的用户；用户可在页面上改。
-            setRecipientId((prev) => (prev.length > 0 ? prev : candidates[0].id));
-            return;
+    const authenticated = useIsAuthenticated();
+    const user = useCurrentUser();
+    const createMutation = useCreatePublicLetter();
+    const editorRef = useRef(null);
+    const [title, setTitle] = useState('');
+    const [toEmail, setToEmail] = useState('');
+    const [contactEmail, setContactEmail] = useState('');
+    const [html, setHtml] = useState('');
+    const [text, setText] = useState('');
+    const [pressed, setPressed] = useState({});
+    const [errors, setErrors] = useState({});
+    const [submitError, setSubmitError] = useState(null);
+    const fromEmail = authenticated ? user?.email ?? '当前账号邮箱' : '匿名访客';
+    const charCount = useMemo(() => countChars(text), [text]);
+    /** 同步工具栏按下态：读当前选区状态，而不是简单取反。 */
+    const syncPressed = useCallback(() => {
+        const next = {};
+        for (const tool of TOOLS) {
+            if (tool.toggle !== true)
+                continue;
+            if (tool.command === 'formatBlock') {
+                next[tool.label] = document.queryCommandValue('formatBlock').toLowerCase() === 'blockquote';
+            }
+            else {
+                next[tool.label] = document.queryCommandState(tool.command);
+            }
         }
-        bootstrappedRef.current = true;
-        createMutation.mutate({ recipientId: candidates[0].id, envelopeType: DEFAULT_ENVELOPE, replyToId: replyTo }, {
-            onSuccess: (created) => {
-                setLetter(created);
-                setSubject(created.subject ?? '');
-                setContentMd(created.contentMd);
-                setEnvelope(created.envelopeType ?? DEFAULT_ENVELOPE);
-                setRecipientId(created.recipient.id);
-                autosave.setVersion(created.version);
-                navigate(`/letters/${created.id}/edit`, { replace: true });
-            },
-            onError: (error) => setNotice(readErrorMessage(error)),
-        });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [routeLetterId, currentUserId, replyTo, usersQuery.data]);
-    /** 内容变化 → 触发 2s 防抖自动保存。 */
-    const pushDraft = useCallback((nextSubject, nextContent, nextEnvelope) => {
-        if (letter === null)
+        setPressed(next);
+    }, []);
+    useEffect(() => {
+        document.addEventListener('selectionchange', syncPressed);
+        return () => document.removeEventListener('selectionchange', syncPressed);
+    }, [syncPressed]);
+    /** 编辑器内容变化：同时更新纯文本快照（提交与字数都用它）。 */
+    const handleInput = useCallback(() => {
+        const node = editorRef.current;
+        if (node === null)
             return;
-        const payload = {
-            subject: nextSubject.length > 0 ? nextSubject : null,
-            contentMd: nextContent,
-            envelopeType: nextEnvelope,
-        };
-        autosave.scheduleSave(payload);
-    }, [autosave, letter]);
-    /** 首次落草稿：若无 letter（普通新建），先 POST 建档再进入 PATCH 流程。 */
-    const ensureLetter = useCallback(async () => {
-        if (letter !== null)
-            return letter;
-        if (currentUserId === null || recipientId.length === 0)
-            return null;
-        const created = await createMutation.mutateAsync({
-            recipientId,
-            subject: subject.length > 0 ? subject : null,
-            contentMd,
-            envelopeType: envelope,
-            replyToId: replyTo,
-        });
-        setLetter(created);
-        autosave.setVersion(created.version);
-        return created;
-    }, [letter, currentUserId, recipientId, subject, contentMd, envelope, replyTo, createMutation, autosave]);
-    /** 点击"封装"：先 flush 自动保存，再 seal。 */
-    const handleSeal = useCallback(async () => {
-        setSealError(null);
+        setHtml(node.innerHTML);
+        setText(node.innerText);
+        syncPressed();
+    }, [syncPressed]);
+    /** 执行工具栏命令。 */
+    const runCommand = useCallback((tool) => {
+        const node = editorRef.current;
+        if (node === null)
+            return;
+        node.focus();
+        document.execCommand(tool.command, false, tool.value ?? undefined);
+        handleInput();
+    }, [handleInput]);
+    /** 提交：校验 → 发信 → 成功页。 */
+    const handleSubmit = useCallback(async (event) => {
+        event.preventDefault();
+        setSubmitError(null);
+        const nextErrors = {};
+        if (!EMAIL_PATTERN.test(toEmail.trim()))
+            nextErrors.toEmail = '请填写有效的收件邮箱';
+        if (!authenticated && contactEmail.trim().length > 0 && !EMAIL_PATTERN.test(contactEmail.trim())) {
+            nextErrors.contactEmail = '联系邮箱格式不正确';
+        }
+        if (text.trim().length === 0)
+            nextErrors.body = '请写下正文';
+        setErrors(nextErrors);
+        if (Object.keys(nextErrors).length > 0)
+            return;
         try {
-            const target = letter ?? (await ensureLetter());
-            if (target === null) {
-                setSealError('请先选择收信人');
-                return;
-            }
-            const flushed = await autosave.flush();
-            if (!flushed) {
-                setSealError('还有内容未保存成功，请稍后再试');
-                return;
-            }
-            // flush 后从最新 query 缓存读取版本，确保 expectedVersion 不过期。
-            const latest = updateMutation.data ?? null;
-            const expectedVersion = latest !== null && latest.id === target.id ? latest.version : version;
-            const result = await sealMutation.mutateAsync({
-                letterId: target.id,
-                body: { expectedVersion, envelopeType: envelope },
+            const result = await createMutation.mutateAsync({
+                toEmail: toEmail.trim(),
+                contactEmail: authenticated ? null : contactEmail.trim().length > 0 ? contactEmail.trim() : null,
+                title: title.trim().length > 0 ? title.trim() : null,
+                contentText: text.trim(),
+                contentHtml: html.length > 0 ? html : null,
             });
-            navigate(`/letters/${result.letter.id}`);
+            navigate(`/sent/${encodeURIComponent(result.letterNo)}`, {
+                state: {
+                    letterNo: result.letterNo,
+                    letterId: result.letterId,
+                    message: result.message,
+                    anonymous: !authenticated,
+                },
+            });
         }
         catch (error) {
-            setSealError(readErrorMessage(error));
+            setSubmitError(readErrorMessage(error));
         }
-    }, [letter, ensureLetter, autosave, updateMutation.data, version, sealMutation, envelope, navigate]);
-    /** 把冲突最新版本载入编辑器（用户显式选择）。 */
-    const adoptConflict = useCallback(() => {
-        if (conflictLetter === null)
-            return;
-        setLetter(conflictLetter);
-        setSubject(conflictLetter.subject ?? '');
-        setContentMd(conflictLetter.contentMd);
-        setEnvelope(conflictLetter.envelopeType ?? DEFAULT_ENVELOPE);
-        autosave.setVersion(conflictLetter.version);
-        setConflictLetter(null);
-    }, [conflictLetter, autosave]);
-    const recipients = useMemo(() => (usersQuery.data?.items ?? []).filter((item) => !item.isSystem && item.id !== currentUserId), [usersQuery.data, currentUserId]);
-    const readOnly = letter !== null && letter.status !== 'DRAFT';
-    if (detailQuery.isError && routeLetterId !== null) {
-        return (_jsx(EmptyState, { title: "\u627E\u4E0D\u5230\u8FD9\u5C01\u4FE1", description: "\u5B83\u53EF\u80FD\u5DF2\u88AB\u5220\u9664\uFF0C\u6216\u4F60\u6CA1\u6709\u67E5\u770B\u6743\u9650\u3002", action: _jsx("button", { type: "button", className: styles.primary, onClick: () => navigate('/mailbox'), children: "\u56DE\u5230\u4FE1\u7BB1" }) }));
-    }
-    return (_jsxs("div", { className: styles.page, children: [_jsxs("header", { className: styles.head, children: [_jsx("h1", { className: styles.title, children: routeLetterId === null && replyTo === null ? '写一封信' : '继续写' }), _jsx(SaveIndicator, { status: autosave.status, lastSavedAt: autosave.lastSavedAt, errorMessage: autosave.errorMessage, onResolveConflict: adoptConflict, onRetry: () => {
-                            void autosave.retry();
-                        } })] }), letter !== null && letter.quote !== null ? (_jsx(QuoteBlock, { excerpt: letter.quote.excerpt, sourceLetterId: letter.quote.sourceLetterId })) : null, _jsx(LetterEditor, { subject: subject, contentMd: contentMd, readOnly: readOnly, onSubjectChange: (next) => {
-                    setSubject(next);
-                    pushDraft(next, contentMd, envelope);
-                }, onContentChange: (next) => {
-                    setContentMd(next);
-                    pushDraft(subject, next, envelope);
-                } }), _jsxs("section", { className: styles.side, children: [_jsxs("label", { className: styles.field, children: [_jsx("span", { className: styles.label, children: "\u6536\u4FE1\u4EBA" }), _jsx("select", { className: styles.select, value: recipientId, disabled: letter !== null || readOnly, onChange: (event) => setRecipientId(event.target.value), children: recipients.map((item) => (_jsxs("option", { value: item.id, children: [item.displayName, item.city !== null ? ` · ${item.city}` : ''] }, item.id))) })] }), _jsx(EnvelopePicker, { value: envelope, disabled: readOnly, onChange: (next) => {
-                            setEnvelope(next);
-                            pushDraft(subject, contentMd, next);
-                        } })] }), notice !== null ? (_jsx("p", { className: styles.notice, role: "alert", children: notice })) : null, sealError !== null ? (_jsx("p", { className: styles.error, role: "alert", children: sealError })) : null, _jsxs("footer", { className: styles.actions, children: [_jsx("button", { type: "button", className: styles.primary, onClick: () => {
-                            void handleSeal();
-                        }, disabled: sealMutation.isPending || contentMd.trim().length === 0, "data-testid": "seal-button", children: sealMutation.isPending ? '正在封装…' : '封装这封信' }), _jsx("button", { type: "button", className: styles.ghost, onClick: () => navigate('/mailbox?box=drafts'), children: "\u7A0D\u540E\u518D\u5199" })] })] }));
+    }, [authenticated, contactEmail, createMutation, html, navigate, text, title, toEmail]);
+    return (_jsxs("div", { className: styles.page, children: [_jsxs("header", { className: styles.head, children: [_jsxs("div", { children: [_jsx("h1", { className: styles.title, children: "\u5199\u4E00\u5C01\u4FE1" }), _jsx("p", { className: styles.lead, children: "\u6B63\u6587\u5199\u5728\u4E2D\u95F4\uFF0C\u6536\u4EF6\u4FE1\u606F\u653E\u5728\u53F3\u4FA7\u3002" })] }), _jsx("span", { className: styles.roleNote, children: authenticated ? `${fromEmail} 发信` : '匿名访客发信' })] }), _jsxs("div", { className: styles.layout, children: [_jsxs("section", { className: styles.editorShell, "aria-label": "\u6B63\u6587\u7F16\u8F91\u5668", children: [_jsxs("div", { className: styles.toolbar, role: "toolbar", "aria-label": "\u6B63\u6587\u7F16\u8F91\u5DE5\u5177\u680F", children: [TOOLS.map((tool) => (_jsx("button", { type: "button", className: styles.toolButton, "aria-label": tool.label, "aria-pressed": tool.toggle === true ? pressed[tool.label] === true : undefined, title: tool.label, onClick: () => runCommand(tool), children: _jsx(ToolGlyph, { glyph: tool.glyph }) }, tool.label))), _jsx("span", { className: styles.toolNote, children: "\u5BCC\u6587\u672C\u7F16\u8F91\u4F4D \u00B7 \u53EF\u66FF\u6362\u4E3A Tiptap" })] }), _jsxs("div", { className: styles.titleWrap, children: [_jsx("label", { className: "visually-hidden", htmlFor: "letter-title", children: "\u6807\u9898\uFF08\u9009\u586B\uFF09" }), _jsx("input", { id: "letter-title", className: styles.titleInput, value: title, maxLength: 100, placeholder: "\u6807\u9898\uFF08\u9009\u586B\uFF09", onChange: (event) => setTitle(event.target.value) })] }), _jsx("div", { ref: editorRef, className: styles.editor, contentEditable: true, role: "textbox", "aria-multiline": "true", "aria-label": "\u4FE1\u4EF6\u6B63\u6587", "aria-describedby": errors.body !== undefined ? 'body-error' : undefined, "data-placeholder": "\u5199\u4E0B\u60A8\u60F3\u8BF4\u7684\u8BDD\u2026", onInput: handleInput, suppressContentEditableWarning: true }), _jsxs("div", { className: styles.editorFooter, children: [_jsxs("span", { className: styles.count, children: [charCount, " / 5000"] }), errors.body !== undefined ? (_jsx("span", { className: styles.error, id: "body-error", role: "alert", children: errors.body })) : null] })] }), _jsx("aside", { className: styles.side, children: _jsxs("form", { className: styles.sideCard, onSubmit: handleSubmit, noValidate: true, children: [_jsx("h2", { className: styles.sideTitle, children: "\u4FE1\u4EF6\u4FE1\u606F" }), _jsxs("div", { className: styles.field, children: [_jsx("label", { className: styles.label, htmlFor: "from-email", children: "\u53D1\u4EF6\u90AE\u7BB1" }), _jsx("input", { id: "from-email", className: styles.input, value: fromEmail, readOnly: true }), _jsx("p", { className: styles.hint, children: authenticated ? '账号邮箱自动带入，寄出后进入当前邮箱往来。' : '匿名显示为「匿名访客」，可填联系邮箱作为回信线索。' })] }), _jsxs("div", { className: styles.field, children: [_jsxs("label", { className: styles.label, htmlFor: "to-email", children: ["\u6536\u4EF6\u90AE\u7BB1 ", _jsx("span", { "aria-hidden": "true", children: "*" })] }), _jsx("input", { id: "to-email", className: styles.input, type: "email", value: toEmail, placeholder: "name@example.com", autoComplete: "email", "aria-invalid": errors.toEmail !== undefined, "aria-describedby": errors.toEmail !== undefined ? 'to-email-error' : undefined, onChange: (event) => setToEmail(event.target.value) }), errors.toEmail !== undefined ? (_jsx("p", { className: styles.error, id: "to-email-error", role: "alert", children: errors.toEmail })) : null] }), !authenticated ? (_jsxs("div", { className: styles.field, children: [_jsx("label", { className: styles.label, htmlFor: "contact-email", children: "\u8054\u7CFB\u90AE\u7BB1\uFF08\u9009\u586B\uFF09" }), _jsx("input", { id: "contact-email", className: styles.input, type: "email", value: contactEmail, placeholder: "\u8BA9\u5BF9\u65B9\u77E5\u9053\u56DE\u4FE1\u5730\u5740", "aria-invalid": errors.contactEmail !== undefined, "aria-describedby": errors.contactEmail !== undefined ? 'contact-email-error' : undefined, onChange: (event) => setContactEmail(event.target.value) }), _jsx("p", { className: styles.hint, children: "\u4E0D\u521B\u5EFA\u8D26\u53F7\uFF0C\u4E5F\u4E0D\u8D4B\u4E88\u6536\u4FE1\u7BB1\u6743\u9650\u3002" }), errors.contactEmail !== undefined ? (_jsx("p", { className: styles.error, id: "contact-email-error", role: "alert", children: errors.contactEmail })) : null] })) : null, _jsxs("div", { className: styles.stampBox, children: [_jsx("span", { className: styles.stampLabel, children: "LETTER NO." }), _jsx("span", { className: styles.stampValue, children: "YX-YYYYMMDD-XXXX" }), _jsx("p", { className: styles.hint, children: "\u5BC4\u51FA\u540E\u81EA\u52A8\u751F\u6210\u552F\u4E00\u7F16\u53F7\u3002" })] }), submitError !== null ? (_jsx("p", { className: styles.error, role: "alert", children: submitError })) : null, _jsxs("div", { className: styles.actions, children: [_jsx("button", { type: "submit", className: styles.primary, disabled: createMutation.isPending, children: createMutation.isPending ? '正在寄出…' : '寄出这封信' }), _jsx(Link, { to: "/", className: styles.ghost, children: "\u8FD4\u56DE\u9996\u9875" })] })] }) })] })] }));
 }

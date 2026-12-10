@@ -3,32 +3,32 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-6) var(--space-5);
-  background: var(--paper-0);
-  border: 1px solid var(--paper-edge);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-paper);
 }
 
 .subject {
   appearance: none;
   border: 0;
-  border-bottom: 1px solid var(--paper-edge);
+  border-bottom: 1px solid var(--border-soft);
   background: transparent;
   padding: 0 0 var(--space-2);
-  font-family: var(--font-serif);
-  font-size: calc(var(--space-5) - 4px);
-  color: var(--ink-900);
-  letter-spacing: 0.03em;
+  font-family: var(--font-letter);
+  font-size: var(--font-size-xl);
+  color: var(--text-primary);
+  letter-spacing: var(--tracking-normal);
 }
 
 .subject::placeholder {
-  color: var(--ink-300);
+  color: var(--text-muted);
   font-weight: 400;
 }
 
-.subject:focus {
-  outline: none;
-  border-bottom-color: var(--ink-500);
+.subject:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-bottom-color: var(--accent);
 }
 
 .body {
@@ -37,19 +37,20 @@
   background: transparent;
   resize: vertical;
   min-height: calc(var(--space-10) * 4);
-  font-family: var(--font-serif);
-  font-size: calc(var(--space-4) + 1px);
-  line-height: var(--leading-letter);
-  color: var(--ink-700);
+  font-family: var(--font-letter);
+  font-size: var(--font-letter-body);
+  line-height: var(--line-height-letter);
+  color: var(--text-secondary);
   padding: 0;
 }
 
 .body::placeholder {
-  color: var(--ink-300);
+  color: var(--text-muted);
 }
 
-.body:focus {
-  outline: none;
+.body:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
 }
 
 .meta {
@@ -58,21 +59,21 @@
   justify-content: flex-end;
   gap: var(--space-3);
   padding-top: var(--space-2);
-  border-top: 1px dashed var(--paper-edge);
+  border-top: 1px dashed var(--border-soft);
 }
 
 .count {
   font-family: var(--font-mono);
-  font-size: calc(var(--space-3) - 2px);
-  color: var(--ink-300);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
 }
 
 .readonly {
-  font-size: calc(var(--space-3) - 2px);
+  font-size: var(--font-size-xs);
   color: var(--state-ok);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .sheet {
     padding: var(--space-4) var(--space-3);
   }

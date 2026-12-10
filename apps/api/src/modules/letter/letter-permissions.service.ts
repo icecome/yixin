@@ -14,8 +14,10 @@ import {
 export interface PermissionInput {
   currentUserId: string;
   status: LetterStatus | string;
-  senderId: string;
-  recipientId: string;
+  /** null = 匿名发件人（无账号） */
+  senderId: string | null;
+  /** null = 收件人是外部邮箱 */
+  recipientId: string | null;
   contentMd: string;
   openedAt: Date | null;
   deliveredAt: Date | null;
@@ -28,6 +30,9 @@ export interface PermissionInput {
 export class LetterPermissionsService {
   /**
    * 计算信件权限（服务端唯一权威）。
+   *
+   * 身份为 null 时用空串参与比较：任何真实 userId 都不会与空串相等，
+   * 于是「匿名发件人」与「外部邮箱收件人」自然拿不到发送方 / 接收方权限。
    */
   compute(input: PermissionInput): LetterPermissions {
     const status: LetterStatus = isLetterStatus(input.status) ? input.status : 'DRAFT';
@@ -35,8 +40,8 @@ export class LetterPermissionsService {
     return computePermissions({
       currentUserId: input.currentUserId,
       status,
-      senderId: input.senderId,
-      recipientId: input.recipientId,
+      senderId: input.senderId ?? '',
+      recipientId: input.recipientId ?? '',
       contentMd: input.contentMd,
       openedAt: input.openedAt,
       deliveredAt: input.deliveredAt,

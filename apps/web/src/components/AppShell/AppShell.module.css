@@ -2,7 +2,7 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--paper-1);
+  background: transparent;
 }
 
 .header {
@@ -12,98 +12,144 @@
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  padding: var(--space-3) var(--space-6);
-  background: color-mix(in srgb, var(--paper-0) 92%, transparent);
-  border-bottom: 1px solid var(--paper-edge);
-  backdrop-filter: blur(6px);
+  height: 64px;
+  padding: 0 var(--space-6);
+  background: var(--bg-paper);
+  border-bottom: 1px solid var(--border);
 }
 
 .brand {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
+  min-height: var(--touch-target);
+  color: var(--text-primary);
   text-decoration: none;
-  color: var(--ink-900);
 }
 
 .brandMark {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--accent-seal);
-  align-self: center;
+  display: grid;
+  place-items: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  border-radius: var(--radius-sm);
+  background: var(--text-primary);
+  color: var(--bg-surface);
+}
+
+.brandMark svg {
+  width: 20px;
+  height: 20px;
 }
 
 .brandText {
-  font-family: var(--font-serif);
-  font-size: calc(var(--space-5) - 4px);
-  letter-spacing: 0.16em;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  letter-spacing: var(--tracking-brand);
 }
 
 .brandSub {
-  font-size: calc(var(--space-3) - 2px);
-  color: var(--ink-300);
-  letter-spacing: 0.12em;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  letter-spacing: var(--tracking-wider);
 }
 
 .nav {
   display: inline-flex;
-  gap: var(--space-4);
+  align-items: center;
+  gap: var(--space-2);
   flex: 1;
 }
 
 .navLink {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-md);
+  font-weight: 600;
   text-decoration: none;
-  color: var(--ink-500);
-  font-size: calc(var(--space-3) + 1px);
-  padding: var(--space-1) 0;
-  border-bottom: 1px solid transparent;
-  transition: color 160ms var(--ease-slow), border-color 160ms var(--ease-slow);
+  transition: color 160ms var(--ease-slow), background-color 160ms var(--ease-slow);
 }
 
 .navLink:hover {
-  color: var(--ink-900);
+  color: var(--text-primary);
+  background: var(--bg-subtle);
 }
 
 .navActive {
-  color: var(--ink-900);
-  border-bottom-color: var(--ink-900);
+  color: var(--text-primary);
+  background: var(--bg-subtle);
 }
 
 .right {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
+}
+
+.themeButton {
+  position: relative;
+  height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+/* 视觉 36px，命中区扩到 44x44 */
+.themeButton::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--touch-target) - var(--control-height-sm)) / -2);
+}
+
+.themeButton:hover {
+  color: var(--text-primary);
+  background: var(--bg-subtle);
 }
 
 .main {
   flex: 1;
   width: 100%;
-  max-width: calc(var(--max-letter-width) * 1.6);
+  max-width: 1200px;
   margin: 0 auto;
-  padding: var(--space-6) var(--space-5) var(--space-10);
+  padding: var(--space-6) var(--space-6) var(--space-10);
 }
 
 .footer {
-  padding: var(--space-4) var(--space-6);
-  border-top: 1px solid var(--paper-edge);
-  color: var(--ink-300);
-  font-size: calc(var(--space-3) - 2px);
+  padding: var(--space-5) var(--space-6);
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
   text-align: center;
-  letter-spacing: 0.1em;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 767px) {
   .header {
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
+    height: 56px;
+    gap: var(--space-2);
+    padding: 0 var(--space-4);
   }
 
   .brandSub {
     display: none;
   }
 
+  .nav {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .navLink {
+    white-space: nowrap;
+    font-size: var(--font-size-sm);
+  }
+
   .main {
-    padding: var(--space-4) var(--space-3) var(--space-8);
+    padding: var(--space-4) var(--space-4) var(--space-8);
   }
 }

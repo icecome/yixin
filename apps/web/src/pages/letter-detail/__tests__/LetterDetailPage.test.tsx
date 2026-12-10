@@ -1,12 +1,12 @@
 /**
- * LetterDetailPage 单测：拆阅幂等入口 / 回信入口 / 对话串空态引导。
+ * LegacyLetterDetailPage 单测：拆阅幂等入口 / 回信入口 / 对话串空态引导。
  */
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LetterDetail } from '@chisu/shared-types';
 
-import { LetterDetailPage } from '../LetterDetailPage';
+import { LegacyLetterDetailPage } from '../LegacyLetterDetailPage';
 import { useSessionStore } from '../../../features/session/session-store';
 import { jsonResponse, renderWithProviders } from '../../../test-utils/render-with-providers';
 
@@ -51,7 +51,7 @@ function makeDelivered(overrides: Partial<LetterDetail> = {}): LetterDetail {
   };
 }
 
-describe('LetterDetailPage', () => {
+describe('LegacyLetterDetailPage', () => {
   const fetchMock = vi.fn();
 
   beforeEach(() => {
@@ -73,7 +73,7 @@ describe('LetterDetailPage', () => {
       return jsonResponse(letter);
     });
 
-    renderWithProviders([{ path: '/letters/:id', element: <LetterDetailPage /> }], '/letters/l_delivered');
+    renderWithProviders([{ path: '/letters/:id', element: <LegacyLetterDetailPage /> }], '/letters/l_delivered');
 
     expect(await screen.findByTestId('open-button')).toBeTruthy();
     expect(screen.queryByTestId('letter-body')).toBeNull();
@@ -88,7 +88,7 @@ describe('LetterDetailPage', () => {
       return jsonResponse(letter);
     });
 
-    renderWithProviders([{ path: '/letters/:id', element: <LetterDetailPage /> }], '/letters/l_delivered');
+    renderWithProviders([{ path: '/letters/:id', element: <LegacyLetterDetailPage /> }], '/letters/l_delivered');
 
     expect(await screen.findByText('这一串信还只有一封')).toBeTruthy();
     expect(screen.getAllByTestId('empty-state').length).toBeGreaterThanOrEqual(1);
@@ -135,7 +135,7 @@ describe('LetterDetailPage', () => {
       );
     });
 
-    renderWithProviders([{ path: '/letters/:id', element: <LetterDetailPage /> }], '/letters/l_delivered');
+    renderWithProviders([{ path: '/letters/:id', element: <LegacyLetterDetailPage /> }], '/letters/l_delivered');
     const openButton = await screen.findByTestId('open-button');
     fireEvent.click(openButton);
 

@@ -1,0 +1,273 @@
+/* LetterPaper：仿古信纸（预设样式 + 分页）。
+ *
+ * 尺寸与界栏间距由内联 CSS 变量下发（见 LetterPaper.tsx）：
+ *   --sheet-width / --sheet-height  纸张尺寸
+ *   --sheet-pad-x / --sheet-pad-y   内容区内边距
+ *   --rule-pitch                    界栏间距（= 内容区尺寸 / 行数，与字号无关）
+ *   --rule-color                    界栏颜色（朱砂红 / 墨黑）
+ *   --sheet-bg                      纸面底色
+ *
+ * ═══ 界栏为什么对齐 ═══
+ * 界栏画在 ::after 上，inset 与 padding 完全相等，且 body 的 padding 为 0，
+ * 所以网格起点 = 文字起点。间距 --rule-pitch 是固定值（纸张行数决定），
+ * 文字行高也必须是同一个值，否则会累积错位。
+ */
+.frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border-radius: var(--radius-md);
+  background: var(--paper-mat);
+}
+
+/* ── 纸张本体 ── */
+.paper,
+.paperVertical {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--sheet-width);
+  height: var(--sheet-height);
+  padding: var(--sheet-pad-y) var(--sheet-pad-x);
+  overflow: hidden;
+  background-color: var(--sheet-bg);
+  /* 外框：单线 4px，与传统信笺一致 */
+  border: 4px solid var(--rule-color);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, #000 10%, transparent),
+    0 12px 32px color-mix(in srgb, #000 12%, transparent);
+}
+
+/* 双线外框：内嵌细线 */
+.frameDouble::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1.5px solid var(--rule-color);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+/* 界栏（横排）：横线，间距 = 行距 */
+.paper::after,
+.paperVertical::after {
+  content: '';
+  position: absolute;
+  inset: var(--sheet-pad-y) var(--sheet-pad-x);
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--rule-pitch) - 1px),
+    var(--rule-color) calc(var(--rule-pitch) - 1px),
+    var(--rule-color) var(--rule-pitch)
+  );
+  opacity: 0.55;
+}
+
+/* 界栏（竖排）：竖线，间距 = 列宽 = 行距 */
+.paperVertical {
+  writing-mode: vertical-rl;
+}
+
+.paperVertical::after {
+  background-image: repeating-linear-gradient(
+    to left,
+    transparent 0,
+    transparent calc(var(--rule-pitch) - 1px),
+    var(--rule-color) calc(var(--rule-pitch) - 1px),
+    var(--rule-color) var(--rule-pitch)
+  );
+}
+
+/* 空白笺：无界栏，只留外框 */
+.noLines::after {
+  display: none;
+}
+
+/* 内容层叠在界栏之上 */
+.paper > *,
+.paperVertical > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── 内容 ── */
+.title {
+  margin: 0;
+  font-family: var(--font-letter);
+  font-size: var(--font-letter-title);
+  line-height: var(--rule-pitch);
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.paperVertical .title {
+  text-align: start;
+}
+
+.body {
+  font-family: var(--font-letter);
+  font-size: var(--font-letter-body);
+  /* 行高必须等于界栏间距，否则每行累积错位 */
+  line-height: var(--rule-pitch);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* 段落零 margin：保持与界栏的行高节奏一致 */
+.body p {
+  margin: 0;
+}
+
+.body blockquote {
+  margin: 0;
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--rule-color);
+  color: var(--text-secondary);
+  opacity: 0.85;
+}
+
+.paperVertical .body blockquote {
+  padding-left: 0;
+  padding-right: var(--space-3);
+  border-left: 0;
+  border-right: 2px solid var(--rule-color);
+}
+
+.body ul,
+.body ol {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.paperVertical .body ul,
+.paperVertical .body ol {
+  padding-left: 0;
+  padding-bottom: var(--space-4);
+}
+
+.body img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* ── 落款与页脚 ── */
+.attachments {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachmentImage {
+  width: 80px;
+  height: 80px;
+  object-fit: cover;
+  border: 1px solid var(--rule-color);
+}
+
+.closing {
+  margin: 0;
+  text-align: right;
+}
+
+.paperVertical .closing {
+  text-align: start;
+}
+
+.signature {
+  margin: 0;
+  font-family: var(--font-letter);
+  font-size: var(--font-letter-body);
+  line-height: var(--rule-pitch);
+  color: var(--text-primary);
+}
+
+.date {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: var(--rule-pitch);
+}
+
+.footer {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--rule-pitch);
+}
+
+/* 最后一页的落款区：绝对定位到内容区底部，不挤占正文行 */
+.lastPage {
+  position: absolute;
+  right: var(--sheet-pad-x);
+  bottom: var(--sheet-pad-y);
+  left: var(--sheet-pad-x);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.paperVertical .lastPage {
+  top: var(--sheet-pad-y);
+  right: auto;
+  bottom: var(--sheet-pad-y);
+  left: var(--sheet-pad-x);
+  width: auto;
+}
+
+/* ── 翻页 ── */
+.pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.pagerButton {
+  padding: var(--space-1) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.pagerButton:hover:not(:disabled) {
+  border-color: var(--text-secondary);
+}
+
+.pagerButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pagerButton:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.pagerInfo {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  .frame {
+    padding: var(--space-3);
+  }
+
+  .paper,
+  .paperVertical {
+    width: 100%;
+    max-width: var(--sheet-width);
+    height: auto;
+    min-height: 28rem;
+  }
+}

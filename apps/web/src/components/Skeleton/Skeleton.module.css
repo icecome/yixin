@@ -1,0 +1,76 @@
+/* Skeleton：加载骨架
+ *
+ * 层级：与真实卡片同尺寸同圆角，避免加载完成后布局跳动（CLS）。
+ * 动效：shimmer 位移；prefers-reduced-motion 由 global.css 统一降级。
+ */
+
+.list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--card-padding);
+  min-height: 120px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--card-padding);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.bar {
+  border-radius: var(--radius-sm);
+  background-image: linear-gradient(
+    90deg,
+    var(--bg-subtle) 0%,
+    var(--bg-sunken) 50%,
+    var(--bg-subtle) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+.barMeta {
+  width: 40%;
+  height: 12px;
+}
+
+.barTitle {
+  width: 60%;
+  height: 20px;
+}
+
+.barBody {
+  width: 100%;
+  height: 14px;
+}
+
+.barTail {
+  width: 30%;
+  height: 12px;
+}
+
+.barLine {
+  height: 14px;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}

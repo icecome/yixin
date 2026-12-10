@@ -26,5 +26,8 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    // 字体文件不内联：Vite 默认把 < 4KB 的资产转 base64，
+    // 但 CJK 字体分片小的也有 20KB，内联后反而让 CSS 膨胀且无法并行加载。
+    assetsInlineLimit: 0,
   },
 });

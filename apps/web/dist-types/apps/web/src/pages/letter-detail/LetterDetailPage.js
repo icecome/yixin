@@ -1,112 +1,86 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 /**
- * LetterDetailPage：信件详情 / 拆阅 / 撤回 / 回信 / 对话串（F-06 + F-07 主页面）。
+ * 单封详情页（公共路由 `/letter/:letterNo`）。
  *
- * 行为要点：
- * - 收信人在未拆阅时不展示正文（服务端送达后才下发正文；此处按 canOpen/openedAt 控制）；
- * - 拆阅幂等：重复点击不会产生第二个回执；
- * - 回信默认带引用（服务端生成引用模板），引用块默认折叠；
- * - 对话串为空时给出明确引导；
- * - 撤回失败按 `details.reason` 给出人话解释。
+ * 权限差异只有一处：
+ * - 匿名 / 注册非参与者：单封只读，不显示往来列表、不显示状态机操作；
+ * - 注册参与者：额外显示「与对方的往来」与回信入口。
+ *
+ * 页面固定展示 scopeNotice，明确「只看这一封」的边界。
  */
-import { useCallback, useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
-import { EmptyState } from '../../components/EmptyState/EmptyState';
-import { QuoteBlock } from '../../components/QuoteBlock/QuoteBlock';
-import { RecallButton } from '../../components/RecallButton/RecallButton';
-import { StatusBadge } from '../../components/StatusBadge/StatusBadge';
-import { ThreadStrip } from '../../components/ThreadStrip/ThreadStrip';
-import { useCountdown } from '../../features/delivery/useCountdown';
-import { useLetterDetail, useLetterEvents, useOpenLetter, useRecallLetter, useThread, } from '../../features/letters/api';
-import { formatEventType, formatFullDateTime } from '../../lib/format';
-import { isNormalizedApiError, readErrorMessage } from '../../lib/http';
+import { useCallback } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { normalizeLetterNo } from '@chisu/shared-types';
+import { formatFullDateTime } from '../../lib/format';
+import { readErrorMessage } from '../../lib/http';
+import { useMeLetter, useMeThread, usePublicLetter } from '../../features/letters/public-api';
+import { useIsAuthenticated } from '../../features/session/use-session';
 import styles from './LetterDetailPage.module.css';
-/** 撤回失败原因 → 人话。 */
-const RECALL_REASON_TEXT = {
-    OPENED: '对方已经拆阅了这封信，撤回通道已关闭。',
-    DELIVERED: '信已经送到对方信箱，无法再撤回。',
-    STATE: '这封信当前的状态不支持撤回。',
-    NOT_SEALED: '信件还没有封装，不需要撤回。',
-};
 /**
- * 信件详情页。
+ * 单封详情页。
  */
 export function LetterDetailPage() {
     const params = useParams();
-    const letterId = params.id ?? null;
     const navigate = useNavigate();
-    const detailQuery = useLetterDetail(letterId);
-    const eventsQuery = useLetterEvents(letterId, letterId !== null);
-    const threadQuery = useThread(letterId);
-    const openMutation = useOpenLetter();
-    const recallMutation = useRecallLetter();
-    const [openError, setOpenError] = useState(null);
-    const [recallError, setRecallError] = useState(null);
-    const [recallNotice, setRecallNotice] = useState(null);
-    const letter = detailQuery.data ?? null;
-    const remaining = useCountdown(letter?.recallDeadlineAt ?? null, 1000, letter !== null && (letter.status === 'SENT' || letter.status === 'IN_TRANSIT'));
-    const isRecipient = letter?.permissions.canOpen === true || letter?.permissions.canReply === true;
-    const isOpened = letter !== null && letter.openedAt !== null;
-    // 正文可见规则：自己写的信随时可见；作为收信人必须已拆阅（服务端在送达后即下发正文，
-    // 但界面上仍以 openedAt 作为「被读过」的语义开关，避免未拆先读）。
-    const showBody = letter !== null && (!isRecipient || isOpened);
-    const queryClient = useQueryClient();
-    const handleOpen = useCallback(async () => {
-        if (letter === null)
+    const authenticated = useIsAuthenticated();
+    const letterNo = params.letterNo !== undefined ? normalizeLetterNo(params.letterNo) : null;
+    // 公共视图兜底（未登录也能看单封）；登录态同时拉取参与者信息。
+    const publicQuery = usePublicLetter(letterNo);
+    const mineQuery = useMeLetter(letterNo, authenticated);
+    const threadQuery = useMeThread(letterNo, authenticated && mineQuery.data?.canViewThread === true);
+    const copyNumber = useCallback(async () => {
+        if (letterNo === null)
             return;
-        setOpenError(null);
         try {
-            const result = await openMutation.mutateAsync({ letterId: letter.id });
-            // 直接用解阅响应里的最新信件替换缓存，避免偶发重取延迟导致正文仍被遮住。
-            queryClient.setQueriesData({ queryKey: ['letter', letter.id] }, () => result.letter);
-            await detailQuery.refetch();
+            await navigator.clipboard.writeText(letterNo);
         }
-        catch (error) {
-            setOpenError(readErrorMessage(error));
+        catch {
+            // 剪贴板不可用时静默失败：编号本身已在页面上可见可选中
         }
-    }, [letter, openMutation, detailQuery, queryClient]);
-    const handleRecall = useCallback(async () => {
-        if (letter === null)
-            return;
-        setRecallError(null);
-        setRecallNotice(null);
-        try {
-            const result = await recallMutation.mutateAsync({ letterId: letter.id });
-            setRecallNotice(result.message);
-            await detailQuery.refetch();
-        }
-        catch (error) {
-            if (isNormalizedApiError(error) && error.error.code === 'INVALID_STATE_TRANSITION') {
-                const reason = typeof error.error.details.reason === 'string' ? error.error.details.reason : 'STATE';
-                setRecallError(RECALL_REASON_TEXT[reason] ?? error.error.message);
-                return;
-            }
-            if (isNormalizedApiError(error) && error.error.code === 'RECALL_WINDOW_EXPIRED') {
-                setRecallError('已超过撤回时限，信件仍在途中。');
-                return;
-            }
-            setRecallError(readErrorMessage(error));
-        }
-    }, [letter, recallMutation, detailQuery]);
-    const threadItems = threadQuery.data?.items ?? [];
-    const events = useMemo(() => eventsQuery.data?.items ?? [], [eventsQuery.data]);
-    if (letterId === null) {
-        return _jsx(EmptyState, { title: "\u6CA1\u6709\u6307\u5B9A\u4FE1\u4EF6", description: "\u8BF7\u4ECE\u4FE1\u7BB1\u91CC\u9009\u4E00\u5C01\u3002" });
+    }, [letterNo]);
+    if (letterNo === null || letterNo.length === 0) {
+        return (_jsxs("div", { className: styles.statePage, children: [_jsx("h1", { className: styles.stateTitle, children: "\u6CA1\u6709\u6307\u5B9A\u7F16\u53F7" }), _jsx("p", { className: styles.stateLead, children: "\u8BF7\u4ECE\u9996\u9875\u51ED\u7F16\u53F7\u67E5\u4FE1\uFF0C\u6216\u6253\u5F00\u6536\u5230\u7684\u4FE1\u4EF6\u94FE\u63A5\u3002" }), _jsx(Link, { to: "/find", className: styles.outline, children: "\u51ED\u7F16\u53F7\u67E5\u4FE1" })] }));
     }
-    if (detailQuery.isLoading) {
+    const loading = publicQuery.isLoading || (authenticated && mineQuery.isLoading);
+    if (loading) {
         return _jsx("p", { className: styles.loading, children: "\u6B63\u5728\u53D6\u4FE1\u2026" });
     }
-    if (detailQuery.isError || letter === null) {
-        const message = detailQuery.isError ? readErrorMessage(detailQuery.error) : '信件不存在';
-        return (_jsx(EmptyState, { title: "\u8FD9\u5C01\u4FE1\u6682\u65F6\u6253\u4E0D\u5F00", description: message, action: _jsx("button", { type: "button", className: styles.ghost, onClick: () => navigate('/mailbox'), children: "\u56DE\u5230\u4FE1\u7BB1" }) }));
+    const publicData = publicQuery.data ?? null;
+    const mineData = mineQuery.data ?? null;
+    const view = publicData !== null
+        ? {
+            letterNo: publicData.letterNo,
+            title: publicData.title,
+            fromEmail: publicData.fromEmail,
+            toEmail: publicData.toEmail,
+            createdAt: publicData.createdAt,
+            contentText: publicData.contentText,
+            contentHtml: publicData.contentHtml,
+            scopeNotice: publicData.scopeNotice,
+        }
+        : mineData !== null
+            ? {
+                letterNo: mineData.letterNo,
+                title: mineData.title,
+                fromEmail: mineData.fromEmail,
+                toEmail: mineData.toEmail,
+                createdAt: mineData.createdAt,
+                contentText: mineData.contentText,
+                contentHtml: mineData.contentHtml,
+                scopeNotice: '仅展示编号对应的一封信，不提供该收件人的其他信件。',
+            }
+            : null;
+    if (view === null) {
+        const message = publicQuery.isError
+            ? readErrorMessage(publicQuery.error)
+            : mineQuery.isError
+                ? readErrorMessage(mineQuery.error)
+                : '信件不存在';
+        return (_jsxs("div", { className: styles.statePage, children: [_jsx("h1", { className: styles.stateTitle, children: "\u8FD9\u5C01\u4FE1\u6682\u65F6\u6253\u4E0D\u5F00" }), _jsx("p", { className: styles.stateLead, children: message }), _jsxs("div", { className: styles.stateActions, children: [_jsx(Link, { to: "/find", className: styles.outline, children: "\u91CD\u65B0\u8F93\u5165\u7F16\u53F7" }), _jsx("button", { type: "button", className: styles.ghost, onClick: () => navigate('/'), children: "\u56DE\u5230\u9996\u9875" })] })] }));
     }
-    const title = letter.subject !== null && letter.subject.length > 0 ? letter.subject : '（无题）';
-    return (_jsxs("article", { className: styles.page, children: [_jsx("header", { className: styles.head, children: _jsxs("div", { className: styles.headMain, children: [_jsx("h1", { className: styles.title, children: title }), _jsxs("div", { className: styles.subline, children: [_jsx(StatusBadge, { status: letter.status }), _jsxs("span", { className: styles.route, children: [letter.sender.displayName, " \u2192 ", letter.recipient.displayName] }), _jsx("span", { className: styles.time, children: letter.sentAt !== null ? `寄出于 ${formatFullDateTime(letter.sentAt)}` : `创建于 ${formatFullDateTime(letter.createdAt)}` })] })] }) }), letter.quote !== null ? (_jsx(QuoteBlock, { excerpt: letter.quote.excerpt, sourceLetterId: letter.quote.sourceLetterId })) : null, letter.permissions.canOpen ? (_jsxs("section", { className: styles.openGate, "data-testid": "open-gate", children: [_jsxs("p", { className: styles.openHint, children: [letter.sender.displayName, " \u7684\u4FE1\u5230\u4E86\u3002\u62C6\u5F00\u5B83\uFF0C\u65F6\u95F4\u624D\u5F00\u59CB\u6D41\u52A8\u3002"] }), _jsx("button", { type: "button", className: styles.primary, onClick: () => {
-                            void handleOpen();
-                        }, disabled: openMutation.isPending, "data-testid": "open-button", children: openMutation.isPending ? '正在拆开…' : '拆阅' }), openError !== null ? (_jsx("p", { className: styles.error, role: "alert", children: openError })) : null] })) : null, showBody ? (_jsx("div", { className: styles.paper, "data-testid": "letter-body", children: letter.contentMd.split('\n').map((line, index) => line.trim().length === 0 ? (_jsx("p", { className: styles.blank, "aria-hidden": "true" }, `blank-${index}`)) : (_jsx("p", { className: styles.line, children: line }, `line-${index}`))) })) : isRecipient ? (_jsx("p", { className: styles.sealedHint, children: "\u5C01\u4FE1\u8FD8\u5408\u7740\uFF0C\u7B49\u5B83\u5728\u5408\u9002\u7684\u65F6\u5019\u5C55\u5F00\u3002" })) : null, letter.permissions.canViewReceipt && letter.openedAt !== null ? (_jsxs("p", { className: styles.receipt, "data-testid": "read-receipt", children: ["\u5BF9\u65B9\u5DF2\u4E8E ", formatFullDateTime(letter.openedAt), " \u62C6\u9605"] })) : null, letter.status === 'SENT' || letter.status === 'IN_TRANSIT' ? (_jsxs("section", { className: styles.recallSection, children: [_jsx(RecallButton, { permissions: letter.permissions, remainingSeconds: remaining, onRecall: () => {
-                            void handleRecall();
-                        }, pending: recallMutation.isPending, errorMessage: recallError, successMessage: recallNotice }), letter.etaAt !== null ? (_jsxs("p", { className: styles.eta, children: ["\u9884\u8BA1 ", formatFullDateTime(letter.etaAt), " \u62B5\u8FBE"] })) : null] })) : null, _jsxs("section", { className: styles.actions, children: [letter.permissions.canEdit ? (_jsx("button", { type: "button", className: styles.primary, onClick: () => navigate(`/letters/${letter.id}/edit`), children: "\u7EE7\u7EED\u7F16\u8F91" })) : null, letter.permissions.canSeal ? (_jsx("button", { type: "button", className: styles.primary, onClick: () => navigate(`/seal/${letter.id}`), children: "\u53BB\u5C01\u88C5" })) : null, letter.permissions.canSend ? (_jsx("button", { type: "button", className: styles.primary, onClick: () => navigate(`/seal/${letter.id}`), children: "\u5BC4\u51FA\u8FD9\u5C01\u4FE1" })) : null, letter.permissions.canReply ? (_jsx("button", { type: "button", className: styles.primary, onClick: () => navigate(`/compose?replyTo=${letter.id}`), "data-testid": "reply-button", children: "\u56DE\u4FE1" })) : null, letter.permissions.canRecall ? (_jsx("button", { type: "button", className: styles.ghost, onClick: () => {
-                            void handleRecall();
-                        }, disabled: recallMutation.isPending, children: "\u64A4\u56DE" })) : null] }), _jsxs("section", { className: styles.section, "aria-labelledby": "thread-heading", children: [_jsx("h2", { id: "thread-heading", className: styles.sectionTitle, children: "\u8FD9\u4E00\u4E32\u4FE1" }), threadItems.length === 0 ? (_jsx(EmptyState, { title: "\u8FD9\u4E00\u4E32\u4FE1\u8FD8\u53EA\u6709\u4E00\u5C01", description: "\u7B49\u5BF9\u65B9\u62C6\u9605\u540E\u56DE\u4FE1\uFF0C\u8FD9\u91CC\u4F1A\u957F\u51FA\u7B2C\u4E8C\u5C01\uFF0C\u628A\u4F60\u4EEC\u7684\u8BDD\u63A5\u8D77\u6765\u3002" })) : (_jsx(ThreadStrip, { items: threadItems, currentLetterId: letter.id }))] }), _jsxs("section", { className: styles.section, "aria-labelledby": "events-heading", children: [_jsx("h2", { id: "events-heading", className: styles.sectionTitle, children: "\u8FD9\u5C01\u4FE1\u8D70\u8FC7\u7684\u8DEF" }), events.length === 0 ? (_jsx("p", { className: styles.emptyEvents, children: "\u8FD8\u6CA1\u6709\u53EF\u4F9B\u56DE\u987E\u7684\u8282\u70B9\u3002" })) : (_jsx("ol", { className: styles.timeline, children: events.map((event) => (_jsxs("li", { className: styles.timelineItem, children: [_jsx("span", { className: styles.timelineTime, children: formatFullDateTime(event.occurredAt) }), _jsx("span", { className: styles.timelineType, children: formatEventType(String(event.type)) })] }, event.id))) }))] })] }));
+    const isParticipant = mineData?.isParticipant === true;
+    const threadItems = threadQuery.data?.items ?? [];
+    return (_jsxs("div", { className: styles.page, children: [_jsxs("header", { className: styles.head, children: [_jsxs("div", { className: styles.headMain, children: [_jsxs("p", { className: styles.eyebrow, children: ["LETTER NO. ", view.letterNo] }), _jsx("h1", { className: styles.title, children: view.title }), _jsxs("div", { className: styles.subline, children: [_jsxs("span", { className: styles.route, children: [view.fromEmail, " \u2192 ", view.toEmail] }), _jsx("span", { className: styles.time, children: formatFullDateTime(view.createdAt) })] })] }), _jsx("button", { type: "button", className: styles.outline, onClick: () => void copyNumber(), children: "\u590D\u5236\u7F16\u53F7" })] }), _jsxs("div", { className: styles.layout, children: [_jsx("article", { className: styles.paper, children: view.contentHtml !== null && view.contentHtml.length > 0 ? (
+                        // 服务端已做白名单清洗（标签与属性双重限制），这里按富文本渲染
+                        _jsx("div", { className: styles.body, dangerouslySetInnerHTML: { __html: view.contentHtml } })) : (_jsx("div", { className: styles.body, children: view.contentText })) }), _jsxs("aside", { className: styles.side, children: [_jsxs("div", { className: styles.metaCard, children: [_jsxs("dl", { className: styles.metaList, children: [_jsx("dt", { children: "\u4FE1\u4EF6\u7F16\u53F7" }), _jsx("dd", { className: styles.mono, children: view.letterNo }), _jsx("dt", { children: "\u53D1\u4EF6\u90AE\u7BB1" }), _jsx("dd", { children: view.fromEmail }), _jsx("dt", { children: "\u6536\u4EF6\u90AE\u7BB1" }), _jsx("dd", { children: view.toEmail }), _jsx("dt", { children: "\u5BC4\u51FA\u65F6\u95F4" }), _jsx("dd", { children: formatFullDateTime(view.createdAt) })] }), _jsx("p", { className: styles.scopeNote, children: view.scopeNotice })] }), isParticipant ? (_jsxs("div", { className: styles.threadCard, children: [_jsxs("h2", { className: styles.threadTitle, children: ["\u4E0E ", threadQuery.data?.otherEmail ?? '对方', " \u7684\u5F80\u6765", threadItems.length > 0 ? `（${threadItems.length} 封）` : ''] }), threadItems.length === 0 ? (_jsx("p", { className: styles.hint, children: "\u8FD9\u4E00\u4E32\u4FE1\u8FD8\u53EA\u6709\u4E00\u5C01\u3002" })) : (_jsx("ul", { className: styles.threadList, children: threadItems.map((item) => (_jsx("li", { className: styles.threadItem, children: _jsxs(Link, { to: `/letter/${encodeURIComponent(item.letterNo)}`, className: styles.threadLink, children: [_jsx("span", { className: styles.mono, children: item.letterNo }), _jsx("span", { className: styles.threadTitleText, children: item.title }), _jsx("span", { className: styles.threadTime, children: formatFullDateTime(item.createdAt) })] }) }, item.letterNo))) })), _jsx(Link, { to: `/compose?replyTo=${encodeURIComponent(view.letterNo)}`, className: styles.primary, children: "\u56DE\u4E00\u5C01\u4FE1" })] })) : null] })] })] }));
 }

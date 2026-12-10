@@ -7,7 +7,7 @@
  * - **限流 429**：后端返回 `RATE_LIMITED` 时展示"请求过于频繁"并禁用按钮倒计时；
  * - **未登录回跳**：`?next=<path>` 登录成功后回原页面（默认 /mailbox）。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import {
@@ -131,31 +131,85 @@ export function AuthPage() {
 
   const submitDisabled = pending || (isRegister && acceptedTerms !== true);
 
+  // 弹窗：ESC 关闭 + 焦点陷阱 + 关闭后焦点回到触发元素
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const dialogTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!showTerms) return;
+    lastFocusedRef.current = document.activeElement as HTMLElement | null;
+    dialogTitleRef.current?.focus();
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowTerms(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const root = dialogRef.current;
+      if (root === null) return;
+      const focusable = root.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      lastFocusedRef.current?.focus();
+    };
+  }, [showTerms]);
+
+  const closeTerms = useCallback((accepted: boolean) => {
+    setShowTerms(false);
+    if (accepted) setAcceptedTerms(true);
+  }, []);
+
   const termsDialog = useMemo(() => {
     if (!showTerms) return null;
     return (
-      <div className={styles.dialog} role="dialog" aria-modal="true" aria-label="隐私协议与用户协议">
+      <div
+        className={styles.dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="terms-dialog-title"
+        ref={dialogRef}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) closeTerms(false);
+        }}
+      >
         <div className={styles.dialogBody}>
-          <h2 className={styles.dialogTitle}>隐私协议</h2>
+          <h2 id="terms-dialog-title" className={styles.dialogTitle} tabIndex={-1} ref={dialogTitleRef}>
+            隐私协议与用户协议
+          </h2>
+          <h3 className={styles.dialogSection}>隐私协议</h3>
           <p className={styles.dialogText}>{TERMS_SUMMARY.privacy}</p>
-          <h2 className={styles.dialogTitle}>用户协议</h2>
+          <h3 className={styles.dialogSection}>用户协议</h3>
           <p className={styles.dialogText}>{TERMS_SUMMARY.userAgreement}</p>
-          <div>
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={() => {
-                setShowTerms(false);
-                setAcceptedTerms(true);
-              }}
-            >
+          <div className={styles.dialogActions}>
+            <button type="button" className={styles.primary} onClick={() => closeTerms(true)}>
               我已阅读并同意
+            </button>
+            <button type="button" className={styles.ghost} onClick={() => closeTerms(false)}>
+              稍后再说
             </button>
           </div>
         </div>
       </div>
     );
-  }, [showTerms]);
+  }, [showTerms, closeTerms]);
 
   return (
     <div className={styles.page}>

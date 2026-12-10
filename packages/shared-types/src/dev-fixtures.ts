@@ -100,6 +100,8 @@ export interface DevSeedLetter {
   sentDaysAgo: number;
   etaHours: number;
   deliveredDaysAgo: number;
+  /** 公共编号（新展示层的查询键） */
+  letterNo: string;
 }
 
 export const DEV_SEED_LETTERS: readonly DevSeedLetter[] = [
@@ -115,5 +117,6 @@ export const DEV_SEED_LETTERS: readonly DevSeedLetter[] = [
     sentDaysAgo: 3,
     etaHours: 30,
     deliveredDaysAgo: 1,
+    letterNo: 'YX-20261207-SEED',
   },
 ] as const;

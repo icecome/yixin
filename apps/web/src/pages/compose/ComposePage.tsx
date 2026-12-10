@@ -1,303 +1,582 @@
 /**
- * ComposePage：写长信 + 自动保存 + 封装（F-04 主页面）。
+ * 写信页。
  *
- * 路由：
- * - `/compose` 新建草稿；
- * - `/compose?replyTo=<letterId>` 从某封信回信（带引用）；
- * - `/letters/:id/edit` 继续编辑既有草稿（刷新后从服务端 100% 还原）。
+ * 两种身份共用同一页面，差异集中在右侧信息栏：
+ * - 匿名：可关闭「提供联系邮箱」，关闭后收件人只看到「匿名访客」；
+ * - 注册：发件邮箱只读，可选择是否在信中展示邮箱（关闭后展示昵称）。
+ *
+ * 落款是独立字段而不是正文的一部分：正文是富文本，落款是元数据，
+ * 预览与详情页都需要按信纸格式右对齐渲染。
+ *
+ * 编辑器已抽为 `components/LetterComposer`：本页只负责表单与提交流程，
+ * 不接触 contenteditable / execCommand，换内核时本文件无需改动。
+ *
+ * 字数不设上限：界面只展示已写字数，超长由后端分段存储。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
-import type { EnvelopeType, LetterDetail } from '@chisu/shared-types';
-
-import { EnvelopePicker } from '../../components/EnvelopePicker/EnvelopePicker';
-import { LetterEditor } from '../../components/LetterEditor/LetterEditor';
-import { QuoteBlock } from '../../components/QuoteBlock/QuoteBlock';
-import { SaveIndicator } from '../../components/SaveIndicator/SaveIndicator';
-import { useCreateLetter, useLetterDetail, useSealLetter, useUpdateDraft } from '../../features/letters/api';
-import { useDevUsers } from '../../features/session/use-session';
-import { useAutosave, type DraftPayload } from '../../features/letters/useAutosave';
+import { AttachmentPicker, type PickedAttachment } from '../../components/AttachmentPicker/AttachmentPicker';
+import { LetterComposer } from '../../components/LetterComposer/LetterComposer';
+import type { EditorChangePayload } from '../../components/LetterComposer/types';
+import { LetterPaper } from '../../components/LetterPaper/LetterPaper';
 import { readErrorMessage } from '../../lib/http';
-import { useSessionStore } from '../../features/session/session-store';
-import { EmptyState } from '../../components/EmptyState/EmptyState';
+import { LETTER_FONT_OPTIONS, useLetterFont } from '../../features/letter-font/use-letter-font';
+import { LETTER_LAYOUT_OPTIONS, useLetterLayout } from '../../features/letter-font/use-letter-layout';
+import { PAPER_PRESETS, DEFAULT_PAPER_ID } from '../../lib/paper-preset';
+import { LETTER_SIZE_OPTIONS, useLetterSize } from '../../features/letter-font/use-letter-size';
+import { useCreatePublicLetter, usePublicLetter } from '../../features/letters/public-api';
+import { useCurrentUser, useIsAuthenticated } from '../../features/session/use-session';
+import { readDraft, useDraft, useUnloadGuard } from './useDraft';
 import styles from './ComposePage.module.css';
 
-/** 默认信封。 */
-const DEFAULT_ENVELOPE: EnvelopeType = 'LINEN';
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** 回信引用块的 HTML 模板。 */
+function buildQuoteHtml(letterNo: string, excerpt: string): string {
+  const safe = excerpt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `<blockquote><p>${safe}</p></blockquote><p><br></p>`;
+}
 
 /**
  * 写信页。
  */
 export function ComposePage() {
-  const params = useParams<{ id?: string }>();
-  const [search] = useSearchParams();
   const navigate = useNavigate();
+  const [search] = useSearchParams();
   const replyTo = search.get('replyTo');
-  const routeLetterId = params.id ?? null;
+  const authenticated = useIsAuthenticated();
+  const user = useCurrentUser();
+  const createMutation = useCreatePublicLetter();
+  const { letterFont, setLetterFont } = useLetterFont();
+  const { letterSize, setLetterSize } = useLetterSize();
+  const { letterLayout, setLetterLayout } = useLetterLayout();
 
-  const currentUserId = useSessionStore((state) => state.userId);
-  const usersQuery = useDevUsers();
-  const detailQuery = useLetterDetail(routeLetterId);
+  const [title, setTitle] = useState('');
+  const [toEmail, setToEmail] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [signature, setSignature] = useState('');
+  const [provideContactEmail, setProvideContactEmail] = useState(true);
+  const [showEmail, setShowEmail] = useState(false);
+  const [html, setHtml] = useState('');
+  const [text, setText] = useState('');
+  const [initialHtml, setInitialHtml] = useState<string | undefined>(undefined);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [replyLoaded, setReplyLoaded] = useState(false);
+  const [mode, setMode] = useState<'write' | 'preview'>('write');
+  const [sidePanel, setSidePanel] = useState<'info' | 'layout'>('info');
+  const [paperId, setPaperId] = useState<string>(DEFAULT_PAPER_ID);
+  const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
+  const [draftBanner, setDraftBanner] = useState<{ savedAt: string } | null>(null);
 
-  const createMutation = useCreateLetter();
-  const updateMutation = useUpdateDraft();
-  const sealMutation = useSealLetter();
+  // 回信：按编号拉取原信，预填收件人与引用块
+  const replyQuery = usePublicLetter(replyTo);
 
-  const [letter, setLetter] = useState<LetterDetail | null>(null);
-  const [subject, setSubject] = useState<string>('');
-  const [contentMd, setContentMd] = useState<string>('');
-  const [envelope, setEnvelope] = useState<EnvelopeType>(DEFAULT_ENVELOPE);
-  const [recipientId, setRecipientId] = useState<string>('');
-  const [notice, setNotice] = useState<string | null>(null);
-  const [sealError, setSealError] = useState<string | null>(null);
-  const [conflictLetter, setConflictLetter] = useState<LetterDetail | null>(null);
-  const bootstrappedRef = useRef<boolean>(false);
+  const fromEmail = authenticated ? user?.email ?? '当前账号邮箱' : '匿名访客';
+  const ownerId = authenticated ? user?.id ?? null : null;
 
-  const version = letter?.version ?? 0;
+  // 草稿：进页面先看有没有残留，有则提示恢复
+  useEffect(() => {
+    if (replyTo !== null) return; // 回信不复用旧草稿，避免引用块串味
+    const stored = readDraft(ownerId);
+    if (stored === null) return;
+    setDraftBanner({ savedAt: stored.savedAt });
+  }, [ownerId, replyTo]);
 
-  /** 保存成功：同步本地状态。 */
-  const handleSaved = useCallback((saved: LetterDetail) => {
-    setLetter(saved);
-  }, []);
-
-  const handleConflict = useCallback((latest: LetterDetail | null) => {
-    setConflictLetter(latest);
-  }, []);
-
-  const autosave = useAutosave({
-    letterId: letter?.id ?? null,
-    version,
-    onSaved: handleSaved,
-    onConflict: handleConflict,
+  const { savedAt } = useDraft({
+    ownerId,
+    enabled: draftBanner === null,
+    payload: { title, toEmail, contactEmail, signature, html, text },
   });
 
-  // 1) 既有草稿：从服务端加载并回填（"刷新后 100% 还原"）。
-  useEffect(() => {
-    if (routeLetterId === null) return;
-    const loaded = detailQuery.data;
-    if (loaded === undefined || loaded === null) return;
-    if (letter !== null && letter.id === loaded.id && letter.version >= loaded.version) return;
-    setLetter(loaded);
-    setSubject(loaded.subject ?? '');
-    setContentMd(loaded.contentMd);
-    setEnvelope(loaded.envelopeType ?? DEFAULT_ENVELOPE);
-    setRecipientId(loaded.recipient.id);
-    autosave.setVersion(loaded.version);
-    // autosave 的 setVersion 是稳定引用，无需进依赖。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeLetterId, detailQuery.data]);
+  // 有正文或收件人时拦截关闭标签页；寄出成功后组件卸载，监听自然移除
+  useUnloadGuard(text.trim().length > 0 || toEmail.trim().length > 0);
 
-  // 2) 新建草稿：进入页面即创建（保证"内容不会只存在于内存里"）。
-  useEffect(() => {
-    if (routeLetterId !== null) return;
-    if (bootstrappedRef.current) return;
-    if (currentUserId === null) return;
-    const candidates = (usersQuery.data?.items ?? []).filter(
-      (item) => !item.isSystem && item.id !== currentUserId,
-    );
-    if (candidates.length === 0) return;
-    if (replyTo === null) {
-      // 普通新信：默认收件人取第一个可写的用户；用户可在页面上改。
-      setRecipientId((prev) => (prev.length > 0 ? prev : candidates[0].id));
+  const restoreDraft = useCallback(() => {
+    const stored = readDraft(ownerId);
+    if (stored === null) {
+      setDraftBanner(null);
       return;
     }
-    bootstrappedRef.current = true;
-    createMutation.mutate(
-      { recipientId: candidates[0].id, envelopeType: DEFAULT_ENVELOPE, replyToId: replyTo },
-      {
-        onSuccess: (created: LetterDetail) => {
-          setLetter(created);
-          setSubject(created.subject ?? '');
-          setContentMd(created.contentMd);
-          setEnvelope(created.envelopeType ?? DEFAULT_ENVELOPE);
-          setRecipientId(created.recipient.id);
-          autosave.setVersion(created.version);
-          navigate(`/letters/${created.id}/edit`, { replace: true });
-        },
-        onError: (error: unknown) => setNotice(readErrorMessage(error)),
-      },
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeLetterId, currentUserId, replyTo, usersQuery.data]);
+    setTitle(stored.title);
+    setToEmail(stored.toEmail);
+    setContactEmail(stored.contactEmail);
+    setSignature(stored.signature);
+    setHtml(stored.html);
+    setText(stored.text);
+    setInitialHtml(stored.html.length > 0 ? stored.html : undefined);
+    setDraftBanner(null);
+  }, [ownerId]);
 
-  /** 内容变化 → 触发 2s 防抖自动保存。 */
-  const pushDraft = useCallback(
-    (nextSubject: string, nextContent: string, nextEnvelope: EnvelopeType) => {
-      if (letter === null) return;
-      const payload: DraftPayload = {
-        subject: nextSubject.length > 0 ? nextSubject : null,
-        contentMd: nextContent,
-        envelopeType: nextEnvelope,
-      };
-      autosave.scheduleSave(payload);
-    },
-    [autosave, letter],
-  );
-
-  /** 首次落草稿：若无 letter（普通新建），先 POST 建档再进入 PATCH 流程。 */
-  const ensureLetter = useCallback(async (): Promise<LetterDetail | null> => {
-    if (letter !== null) return letter;
-    if (currentUserId === null || recipientId.length === 0) return null;
-    const created = await createMutation.mutateAsync({
-      recipientId,
-      subject: subject.length > 0 ? subject : null,
-      contentMd,
-      envelopeType: envelope,
-      replyToId: replyTo,
-    });
-    setLetter(created);
-    autosave.setVersion(created.version);
-    return created;
-  }, [letter, currentUserId, recipientId, subject, contentMd, envelope, replyTo, createMutation, autosave]);
-
-  /** 点击"封装"：先 flush 自动保存，再 seal。 */
-  const handleSeal = useCallback(async () => {
-    setSealError(null);
-    try {
-      const target = letter ?? (await ensureLetter());
-      if (target === null) {
-        setSealError('请先选择收信人');
-        return;
-      }
-      const flushed = await autosave.flush();
-      if (!flushed) {
-        setSealError('还有内容未保存成功，请稍后再试');
-        return;
-      }
-      // flush 后从最新 query 缓存读取版本，确保 expectedVersion 不过期。
-      const latest = updateMutation.data ?? null;
-      const expectedVersion = latest !== null && latest.id === target.id ? latest.version : version;
-      const result = await sealMutation.mutateAsync({
-        letterId: target.id,
-        body: { expectedVersion, envelopeType: envelope },
-      });
-      navigate(`/letters/${result.letter.id}`);
-    } catch (error) {
-      setSealError(readErrorMessage(error));
+  useEffect(() => {
+    if (replyLoaded) return;
+    if (replyTo === null) return;
+    const letter = replyQuery.data;
+    if (letter === undefined) return;
+    setReplyLoaded(true);
+    // 匿名信的 fromEmail 是「匿名访客」占位，不是有效邮箱，不能预填
+    if (EMAIL_PATTERN.test(letter.fromEmail)) {
+      setToEmail(letter.fromEmail);
     }
-  }, [letter, ensureLetter, autosave, updateMutation.data, version, sealMutation, envelope, navigate]);
+    const excerpt = letter.contentText.slice(0, 200);
+    setInitialHtml(buildQuoteHtml(letter.letterNo, excerpt));
+    setTitle(letter.title.length > 0 ? `回信：${letter.title}`.slice(0, 100) : '');
+  }, [replyTo, replyLoaded, replyQuery.data]);
 
-  /** 把冲突最新版本载入编辑器（用户显式选择）。 */
-  const adoptConflict = useCallback(() => {
-    if (conflictLetter === null) return;
-    setLetter(conflictLetter);
-    setSubject(conflictLetter.subject ?? '');
-    setContentMd(conflictLetter.contentMd);
-    setEnvelope(conflictLetter.envelopeType ?? DEFAULT_ENVELOPE);
-    autosave.setVersion(conflictLetter.version);
-    setConflictLetter(null);
-  }, [conflictLetter, autosave]);
+  // 注册用户默认落款取昵称；回信或草稿恢复时不覆盖已填值
+  useEffect(() => {
+    if (!authenticated) return;
+    if (signature.length > 0) return;
+    const displayName = user?.displayName ?? '';
+    if (displayName.length === 0) return;
+    setSignature(displayName);
+  }, [authenticated, signature, user?.displayName]);
 
-  const recipients = useMemo(
-    () => (usersQuery.data?.items ?? []).filter((item) => !item.isSystem && item.id !== currentUserId),
-    [usersQuery.data, currentUserId],
+  /** 编辑器内容变化。 */
+  const handleEditorChange = useCallback((payload: EditorChangePayload) => {
+    setHtml(payload.html);
+    setText(payload.text);
+  }, []);
+
+  /** 提交：校验 → 发信 → 成功页。 */
+  const handleSubmit = useCallback(
+    async (event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      setSubmitError(null);
+
+      const nextErrors: Record<string, string> = {};
+      if (!EMAIL_PATTERN.test(toEmail.trim())) nextErrors.toEmail = '请填写有效的收件邮箱';
+      if (!authenticated && provideContactEmail) {
+        if (contactEmail.trim().length === 0) nextErrors.contactEmail = '请填写联系邮箱，或关闭「提供联系邮箱」';
+        else if (!EMAIL_PATTERN.test(contactEmail.trim())) nextErrors.contactEmail = '联系邮箱格式不正确';
+      }
+      if (text.trim().length === 0) nextErrors.body = '请写下正文';
+      setErrors(nextErrors);
+      if (Object.keys(nextErrors).length > 0) return;
+
+      try {
+        const result = await createMutation.mutateAsync({
+          toEmail: toEmail.trim(),
+          contactEmail: !authenticated && provideContactEmail ? contactEmail.trim() : null,
+          title: title.trim().length > 0 ? title.trim() : null,
+          contentText: text,
+          contentHtml: html.length > 0 ? html : null,
+          signature: signature.trim().length > 0 ? signature.trim() : null,
+          showEmail: authenticated ? showEmail : provideContactEmail,
+          replyToLetterNo: replyTo,
+          attachmentIds: attachments.map((item) => item.id),
+        });
+        navigate(`/sent/${encodeURIComponent(result.letterNo)}`, {
+          state: {
+            letterNo: result.letterNo,
+            letterId: result.letterId,
+            message: result.message,
+            anonymous: !authenticated,
+          },
+        });
+      } catch (error) {
+        setSubmitError(readErrorMessage(error));
+      }
+    },
+    [
+      authenticated,
+      contactEmail,
+      createMutation,
+      html,
+      navigate,
+      provideContactEmail,
+      attachments,
+      replyTo,
+      showEmail,
+      signature,
+      text,
+      title,
+      toEmail,
+    ],
   );
 
-  const readOnly = letter !== null && letter.status !== 'DRAFT';
+  const replyHint = useMemo(() => {
+    if (replyTo === null) return null;
+    if (replyQuery.isLoading) return '正在读取原信…';
+    if (replyQuery.isError) return '原信读取失败，可直接填写收件邮箱。';
+    return '已预填原信内容，回信将引用原文。';
+  }, [replyTo, replyQuery.isError, replyQuery.isLoading]);
 
-  if (detailQuery.isError && routeLetterId !== null) {
-    return (
-      <EmptyState
-        title="找不到这封信"
-        description="它可能已被删除，或你没有查看权限。"
-        action={
-          <button type="button" className={styles.primary} onClick={() => navigate('/mailbox')}>
-            回到信箱
-          </button>
-        }
-      />
-    );
-  }
+  const draftHint = useMemo(() => {
+    if (draftBanner === null) return null;
+    return `发现 ${formatDraftTime(draftBanner.savedAt)} 的草稿`;
+  }, [draftBanner]);
+
+  const savedHint = savedAt !== null ? '草稿已保存' : null;
 
   return (
     <div className={styles.page}>
       <header className={styles.head}>
-        <h1 className={styles.title}>{routeLetterId === null && replyTo === null ? '写一封信' : '继续写'}</h1>
-        <SaveIndicator
-          status={autosave.status}
-          lastSavedAt={autosave.lastSavedAt}
-          errorMessage={autosave.errorMessage}
-          onResolveConflict={adoptConflict}
-          onRetry={() => {
-            void autosave.retry();
-          }}
-        />
+        <div>
+          <h1 className={styles.title}>{replyTo !== null ? '回一封信' : '写一封信'}</h1>
+        </div>
+        <div className={styles.headActions}>
+          <div className={styles.tabs} role="tablist" aria-label="编辑模式">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'write'}
+              className={mode === 'write' ? styles.tabActive : styles.tab}
+              onClick={() => setMode('write')}
+            >
+              写作
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'preview'}
+              className={mode === 'preview' ? styles.tabActive : styles.tab}
+              onClick={() => setMode('preview')}
+            >
+              预览
+            </button>
+          </div>
+          <span className={styles.roleNote}>
+            {authenticated ? `${fromEmail} 发信` : provideContactEmail ? '匿名访客发信' : '完全匿名发信'}
+          </span>
+        </div>
       </header>
 
-      {letter !== null && letter.quote !== null ? (
-        <QuoteBlock excerpt={letter.quote.excerpt} sourceLetterId={letter.quote.sourceLetterId} />
+      {replyHint !== null ? <p className={styles.replyHint}>{replyHint}</p> : null}
+
+      {draftHint !== null ? (
+        <div className={styles.draftBar} role="status">
+          <span>{draftHint}</span>
+          <button type="button" className={styles.draftAction} onClick={restoreDraft}>
+            继续写
+          </button>
+          <button type="button" className={styles.draftAction} onClick={() => setDraftBanner(null)}>
+            丢弃
+          </button>
+        </div>
       ) : null}
 
-      <LetterEditor
-        subject={subject}
-        contentMd={contentMd}
-        readOnly={readOnly}
-        onSubjectChange={(next: string) => {
-          setSubject(next);
-          pushDraft(next, contentMd, envelope);
-        }}
-        onContentChange={(next: string) => {
-          setContentMd(next);
-          pushDraft(subject, next, envelope);
-        }}
-      />
-
-      <section className={styles.side}>
-        <label className={styles.field}>
-          <span className={styles.label}>收信人</span>
-          <select
-            className={styles.select}
-            value={recipientId}
-            disabled={letter !== null || readOnly}
-            onChange={(event) => setRecipientId(event.target.value)}
-          >
-            {recipients.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.displayName}
-                {item.city !== null ? ` · ${item.city}` : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <EnvelopePicker
-          value={envelope}
-          disabled={readOnly}
-          onChange={(next: EnvelopeType) => {
-            setEnvelope(next);
-            pushDraft(subject, contentMd, next);
-          }}
+      {/* 预览与写作同时挂载，用 hidden 切换：
+          卸载 LetterComposer 会销毁 contenteditable DOM，切回时内容与撤销栈全丢。 */}
+      <div hidden={mode !== 'preview'}>
+        <LetterPaper
+          title={title}
+          contentHtml={html}
+          contentText={text}
+          signature={signature}
+          createdAt={new Date().toISOString()}
+          toEmail={toEmail.trim().length > 0 ? toEmail.trim() : '尚未填写收件邮箱'}
+          letterSize={letterSize}
+          letterLayout={letterLayout}
+          paperId={paperId}
+          attachments={attachments.map((item) => ({
+            id: item.id,
+            url: item.url,
+            name: item.name,
+            mimeType: '',
+            byteSize: 0,
+            width: 0,
+            height: 0,
+          }))}
         />
-      </section>
+      </div>
 
-      {notice !== null ? (
-        <p className={styles.notice} role="alert">
-          {notice}
-        </p>
-      ) : null}
-      {sealError !== null ? (
-        <p className={styles.error} role="alert">
-          {sealError}
-        </p>
-      ) : null}
+      <div className={styles.layout} hidden={mode !== 'write'}>
+        <LetterComposer
+          title={title}
+          onTitleChange={setTitle}
+          onChange={handleEditorChange}
+          initialHtml={initialHtml}
+          bodyError={errors.body}
+          disabled={createMutation.isPending}
+          letterSize={letterSize}
+          letterLayout={letterLayout}
+          paperId={paperId}
+        />
 
-      <footer className={styles.actions}>
-        <button
-          type="button"
-          className={styles.primary}
-          onClick={() => {
-            void handleSeal();
-          }}
-          disabled={sealMutation.isPending || contentMd.trim().length === 0}
-          data-testid="seal-button"
-        >
-          {sealMutation.isPending ? '正在封装…' : '封装这封信'}
-        </button>
-        <button type="button" className={styles.ghost} onClick={() => navigate('/mailbox?box=drafts')}>
-          稍后再写
-        </button>
-      </footer>
+        <aside className={styles.side}>
+          <form className={styles.sideCard} onSubmit={handleSubmit} noValidate>
+            <div className={styles.sideTabs} role="tablist" aria-label="侧栏设置">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sidePanel === 'info'}
+                className={sidePanel === 'info' ? styles.sideTabActive : styles.sideTab}
+                onClick={() => setSidePanel('info')}
+              >
+                信件信息
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sidePanel === 'layout'}
+                className={sidePanel === 'layout' ? styles.sideTabActive : styles.sideTab}
+                onClick={() => setSidePanel('layout')}
+              >
+                排版
+              </button>
+            </div>
+
+            <div hidden={sidePanel !== 'layout'}>
+            <fieldset className={styles.fontField}>
+              <legend className={styles.label}>正文字体</legend>
+              <div className={styles.fontOptions}>
+                {LETTER_FONT_OPTIONS.map((option) => (
+                  <label
+                    key={option.value}
+                    className={letterFont === option.value ? styles.fontOptionActive : styles.fontOption}
+                  >
+                    <input
+                      type="radio"
+                      name="letter-font"
+                      className={styles.fontRadio}
+                      value={option.value}
+                      checked={letterFont === option.value}
+                      onChange={() => setLetterFont(option.value)}
+                    />
+                    <span className={styles.fontSample} style={{ fontFamily: option.sampleFamily }}>
+                      见字如面
+                    </span>
+                    <span className={styles.fontLabel}>{option.label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className={styles.fontField}>
+              <legend className={styles.label}>正文字号</legend>
+              <div className={styles.sizeOptions}>
+                {LETTER_SIZE_OPTIONS.map((option) => (
+                  <label
+                    key={option.value}
+                    className={letterSize === option.value ? styles.sizeOptionActive : styles.sizeOption}
+                  >
+                    <input
+                      type="radio"
+                      name="letter-size"
+                      className={styles.fontRadio}
+                      value={option.value}
+                      aria-label={`${option.label}号`}
+                      checked={letterSize === option.value}
+                      onChange={() => setLetterSize(option.value)}
+                    />
+                    <span className={styles.sizeSample} style={{ fontSize: option.sampleSize }}>
+                      字
+                    </span>
+                    <span className={styles.fontLabel}>{option.label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className={styles.fontField}>
+              <legend className={styles.label}>纸张</legend>
+              <div className={styles.paperGrid}>
+                {PAPER_PRESETS.map((preset) => (
+                  <label
+                    key={preset.id}
+                    className={paperId === preset.id ? styles.paperOptionActive : styles.paperOption}
+                    title={preset.name}
+                  >
+                    <input
+                      type="radio"
+                      name="paper-preset"
+                      className={styles.fontRadio}
+                      value={preset.id}
+                      aria-label={preset.name}
+                      checked={paperId === preset.id}
+                      onChange={() => setPaperId(preset.id)}
+                    />
+                    <span
+                      className={styles.paperSwatch}
+                      style={{
+                        borderColor: preset.lineColor,
+                        borderWidth: preset.frame === 'double' ? 2 : 1,
+                        backgroundColor: preset.bgColor,
+                        backgroundImage:
+                          preset.hideLines === true
+                            ? 'none'
+                            : `repeating-linear-gradient(to right, transparent 0, transparent 3px, ${preset.lineColor} 3px, ${preset.lineColor} 4px)`,
+                      }}
+                      aria-hidden="true"
+                    />
+                    <span className={styles.fontLabel}>{preset.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset className={styles.fontField}>
+              <legend className={styles.label}>版式</legend>
+              <div className={styles.sizeOptions}>
+                {LETTER_LAYOUT_OPTIONS.map((option) => (
+                  <label
+                    key={option.value}
+                    className={letterLayout === option.value ? styles.sizeOptionActive : styles.sizeOption}
+                  >
+                    <input
+                      type="radio"
+                      name="letter-layout"
+                      className={styles.fontRadio}
+                      value={option.value}
+                      aria-label={option.label}
+                      checked={letterLayout === option.value}
+                      onChange={() => setLetterLayout(option.value)}
+                    />
+                    <span
+                      className={
+                        option.value === 'vertical' ? styles.layoutSampleVertical : styles.layoutSample
+                      }
+                    >
+                      字
+                    </span>
+                    <span className={styles.fontLabel}>{option.label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            </div>
+
+            <div hidden={sidePanel !== 'info'}>
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="signature">
+                落款
+              </label>
+              <input
+                id="signature"
+                className={styles.input}
+                value={signature}
+                maxLength={40}
+                placeholder={authenticated ? '默认取账号昵称' : '留空则显示「匿名访客」'}
+                onChange={(event) => setSignature(event.target.value)}
+              />
+            </div>
+
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="from-email">
+                发件邮箱
+              </label>
+              <input id="from-email" className={styles.input} value={fromEmail} readOnly />
+              {authenticated ? (
+                <>
+                  <label className={styles.switchRow}>
+                    <input
+                      type="checkbox"
+                      className={styles.switch}
+                      checked={showEmail}
+                      onChange={(event) => setShowEmail(event.target.checked)}
+                    />
+                    <span>在信中显示邮箱</span>
+                  </label>
+                  <p className={styles.hint}>
+                    关闭后收件人看到的是落款昵称。登录状态下寄出的信仍会记入你的往来，可撤回。
+                  </p>
+                </>
+              ) : (
+                <>
+                  <label className={styles.switchRow}>
+                    <input
+                      type="checkbox"
+                      className={styles.switch}
+                      checked={provideContactEmail}
+                      onChange={(event) => setProvideContactEmail(event.target.checked)}
+                    />
+                    <span>提供联系邮箱</span>
+                  </label>
+                  <p className={styles.hint}>
+                    关闭后收件人不知道是谁寄的，也无法回复你；你仍可用信件编号查看这封信。
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className={styles.field}>
+              <label className={styles.label} htmlFor="to-email">
+                收件邮箱 <span aria-hidden="true">*</span>
+              </label>
+              <input
+                id="to-email"
+                className={styles.input}
+                type="email"
+                value={toEmail}
+                placeholder="name@example.com"
+                autoComplete="email"
+                aria-invalid={errors.toEmail !== undefined}
+                aria-describedby={errors.toEmail !== undefined ? 'to-email-error' : undefined}
+                onChange={(event) => setToEmail(event.target.value)}
+              />
+              {errors.toEmail !== undefined ? (
+                <p className={styles.error} id="to-email-error" role="alert">
+                  {errors.toEmail}
+                </p>
+              ) : null}
+            </div>
+
+            {!authenticated && provideContactEmail ? (
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="contact-email">
+                  联系邮箱 <span aria-hidden="true">*</span>
+                </label>
+                <input
+                  id="contact-email"
+                  className={styles.input}
+                  type="email"
+                  value={contactEmail}
+                  placeholder="让对方知道回信地址"
+                  aria-invalid={errors.contactEmail !== undefined}
+                  aria-describedby={errors.contactEmail !== undefined ? 'contact-email-error' : undefined}
+                  onChange={(event) => setContactEmail(event.target.value)}
+                />
+                <p className={styles.hint}>不创建账号，也不赋予收信箱权限。</p>
+                {errors.contactEmail !== undefined ? (
+                  <p className={styles.error} id="contact-email-error" role="alert">
+                    {errors.contactEmail}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            <AttachmentPicker
+              value={attachments}
+              onChange={setAttachments}
+              disabled={createMutation.isPending}
+            />
+            </div>
+
+            <div className={styles.stampBox}>
+              <span className={styles.stampLabel}>LETTER NO.</span>
+              <span className={styles.stampValue}>YX-YYYYMMDD-XXXX</span>
+              <p className={styles.hint}>寄出后自动生成唯一编号。</p>
+            </div>
+
+            {submitError !== null ? (
+              <p className={styles.error} role="alert">
+                {submitError}
+              </p>
+            ) : null}
+
+            <div className={styles.actions}>
+              <button type="submit" className={styles.primary} disabled={createMutation.isPending}>
+                {createMutation.isPending ? '正在寄出…' : '寄出这封信'}
+              </button>
+              <Link to="/" className={styles.ghost}>
+                返回首页
+              </Link>
+            </div>
+
+            {savedHint !== null ? <p className={styles.hint}>{savedHint}</p> : null}
+          </form>
+        </aside>
+      </div>
     </div>
   );
+}
+
+/** 草稿时间提示：只给到分钟，避免界面出现秒级跳动。 */
+function formatDraftTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '上次';
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }

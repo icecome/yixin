@@ -11,7 +11,7 @@
   background: transparent;
   color: var(--state-warn);
   font: inherit;
-  font-size: calc(var(--space-3) + 1px);
+  font-size: var(--font-size-sm);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -19,7 +19,7 @@
 }
 
 .button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--state-warn) 10%, var(--paper-0));
+  background: color-mix(in srgb, var(--state-warn) 10%, var(--bg-surface));
 }
 
 .button:disabled {
@@ -29,22 +29,22 @@
 
 .countdown {
   font-family: var(--font-mono);
-  font-size: calc(var(--space-3) + 1px);
+  font-size: var(--font-size-sm);
   color: var(--state-warn);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-wide);
 }
 
 .disabled {
-  font-size: calc(var(--space-3) + 1px);
-  color: var(--ink-300);
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
 }
 
 .error {
-  font-size: calc(var(--space-3) - 1px);
+  font-size: var(--font-size-xs);
   color: var(--state-error);
 }
 
 .success {
-  font-size: calc(var(--space-3) - 1px);
+  font-size: var(--font-size-xs);
   color: var(--state-ok);
 }

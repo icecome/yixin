@@ -13,8 +13,10 @@ import {
 
 export interface TransitionGuardCtx {
   actorId: string;
-  senderId: string;
-  recipientId: string;
+  /** 可为 null：匿名发信没有账号发件人。null 时身份校验必然不通过（安全默认）。 */
+  senderId: string | null;
+  /** 可为 null：收件人是外部邮箱而非平台账号。 */
+  recipientId: string | null;
   currentVersion: number;
   expectedVersion?: number;
   openedAt?: Date | null;

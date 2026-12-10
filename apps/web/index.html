@@ -3,8 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="迟素 · 慢一点的信" />
-    <title>迟素 · 慢一点的信</title>
+    <meta name="description" content="YIXIN 信笺 · 普通收信与发信，每封信都有唯一编号" />
+    <title>YIXIN 信笺</title>
+    <script>
+      // 首屏防闪白：在样式生效前决定主题，避免亮色闪一下再切暗色。
+      (function () {
+        try {
+          var stored = localStorage.getItem('yixin-theme');
+          var theme = stored === 'dark' || stored === 'light'
+            ? stored
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          document.documentElement.dataset.theme = theme;
+        } catch (error) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      })();
+      // 信件字体与字号：与主题同一模式，首帧前写入避免切换时跳动。
+      (function () {
+        try {
+          var font = localStorage.getItem('yixin-letter-font');
+          if (font === 'kai' || font === 'fangsong') {
+            document.documentElement.dataset.letterFont = font;
+          }
+          var size = localStorage.getItem('yixin-letter-size');
+          if (size === 'sm' || size === 'md' || size === 'lg') {
+            document.documentElement.dataset.letterSize = size;
+          }
+          var layout = localStorage.getItem('yixin-letter-layout');
+          if (layout === 'vertical') {
+            document.documentElement.dataset.letterLayout = layout;
+          }
+        } catch (error) {
+          // localStorage 不可用：使用 tokens 默认字体与字号
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

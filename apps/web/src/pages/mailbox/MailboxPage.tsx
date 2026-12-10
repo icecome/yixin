@@ -7,6 +7,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { BoxKind, type BoxKind as BoxKindType } from '@chisu/shared-types';
 
 import { EmptyState } from '../../components/EmptyState/EmptyState';
+import { SkeletonList } from '../../components/Skeleton/Skeleton';
 import { LetterCard } from '../../components/LetterCard/LetterCard';
 import { useLetterList } from '../../features/letters/api';
 import { useSessionStore } from '../../features/session/session-store';
@@ -77,7 +78,7 @@ export function MailboxPage() {
         </nav>
       </header>
 
-      {listQuery.isLoading ? <p className={styles.loading}>正在取信…</p> : null}
+      {listQuery.isLoading ? <SkeletonList count={4} /> : null}
 
       {listQuery.isError ? (
         <p className={styles.error} role="alert">

@@ -7,11 +7,15 @@
 import {
   isEnvelopeType,
   isLetterStatus,
+  normalizeEmail,
   type EtaBreakdownDto,
   type EtaResult,
   type LetterDetail,
   type LetterEventDto,
   type LetterSummary,
+  type MeLetterDetail,
+  type MeLetterSummary,
+  type PublicLetterView,
   type QuoteDto,
 } from '@chisu/shared-types';
 import type {
@@ -20,12 +24,49 @@ import type {
   LetterVersion,
   User,
 } from '@prisma/client';
-import type { LetterPermissions } from '@chisu/shared-types';
+import type { LetterAttachmentView, LetterPermissions } from '@chisu/shared-types';
 
-export type LetterWithUsers = Letter & { sender: User; recipient: User };
+export type LetterWithUsers = Letter & { sender: User | null; recipient: User | null };
 
 const PREVIEW_LENGTH = 120;
 const DEFAULT_QUOTE_EXCERPT_LENGTH = 200;
+
+/** 匿名发件人在展示层的占位名称。 */
+export const ANONYMOUS_SENDER_NAME = '匿名访客';
+
+/** 摘要正文来源：优先纯文本快照，回落到 contentMd。 */
+export function resolveBodyText(row: Pick<Letter, 'contentText' | 'contentMd'>): string {
+  if (row.contentText !== null && row.contentText.trim().length > 0) return row.contentText;
+  return row.contentMd;
+}
+
+/**
+ * 发件人展示标识。
+ *
+ * 优先级：showEmail=false 时用昵称（注册）或占位名（匿名）；
+ * 否则按 账号邮箱 → 联系邮箱 → 匿名占位。
+ */
+export function resolveFromEmail(row: LetterWithUsers): string {
+  if (row.showEmail === false) {
+    return row.sender?.displayName ?? ANONYMOUS_SENDER_NAME;
+  }
+  if (row.fromEmail !== null && row.fromEmail.length > 0) return row.fromEmail;
+  if (row.fromAccountEmail !== null && row.fromAccountEmail.length > 0) return row.fromAccountEmail;
+  if (row.contactEmail !== null && row.contactEmail.length > 0) return row.contactEmail;
+  return ANONYMOUS_SENDER_NAME;
+}
+
+/** 发件人展示名：有账号取昵称，匿名为占位名。 */
+export function resolveSenderName(row: LetterWithUsers): string {
+  return row.sender?.displayName ?? ANONYMOUS_SENDER_NAME;
+}
+
+/** 收件人展示名：有账号取昵称，否则回落到邮箱。 */
+export function resolveRecipientName(row: LetterWithUsers): string {
+  if (row.recipient !== null) return row.recipient.displayName;
+  if (row.toEmail !== null && row.toEmail.length > 0) return row.toEmail;
+  return '未知收件人';
+}
 
 /** 把 contentMd 压成单行 preview。 */
 export function buildPreview(contentMd: string): string {
@@ -80,9 +121,9 @@ export function mapLetterSummary(
     box,
     status: isLetterStatus(row.status) ? row.status : 'DRAFT',
     subject: row.subject,
-    preview: buildPreview(row.contentMd),
-    sender: { id: row.sender.id, displayName: row.sender.displayName },
-    recipient: { id: row.recipient.id, displayName: row.recipient.displayName },
+    preview: buildPreview(resolveBodyText(row)),
+    sender: { id: row.sender?.id ?? '', displayName: resolveSenderName(row) },
+    recipient: { id: row.recipient?.id ?? '', displayName: resolveRecipientName(row) },
     etaAt: toIso(row.etaAt),
     deliveredAt: toIso(row.deliveredAt),
     openedAt: toIso(row.openedAt),
@@ -101,14 +142,14 @@ export function mapLetterDetail(row: LetterWithUsers, options: MapDetailOptions)
     id: row.id,
     status: isLetterStatus(row.status) ? row.status : 'DRAFT',
     subject: row.subject,
-    contentMd: row.contentMd,
+    contentMd: resolveBodyText(row),
     envelopeType: row.envelopeType !== null && isEnvelopeType(row.envelopeType) ? row.envelopeType : null,
     version: row.version,
-    sender: { id: row.sender.id, displayName: row.sender.displayName, city: row.sender.city },
+    sender: { id: row.sender?.id ?? '', displayName: resolveSenderName(row), city: row.sender?.city ?? null },
     recipient: {
-      id: row.recipient.id,
-      displayName: row.recipient.displayName,
-      city: row.recipient.city,
+      id: row.recipient?.id ?? '',
+      displayName: resolveRecipientName(row),
+      city: row.recipient?.city ?? null,
     },
     replyToId: row.replyToId,
     rootLetterId: row.rootLetterId,
@@ -179,5 +220,101 @@ export function mapVersionSnapshot(row: LetterVersion): {
     envelopeType: row.envelopeType,
     reason: row.reason,
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+// ───────────────────────── 公共视图（展示层，不涉及状态机） ─────────────────────────
+
+/** 公共单封视图的固定边界声明。 */
+export const PUBLIC_SCOPE_NOTICE = '仅展示编号对应的一封信，不提供该收件人的其他信件。';
+
+/**
+ * 凭编号查看的单封视图。
+ *
+ * 刻意不含 permissions / events / thread / receipt：编号是公共查询键，
+ * 不是账号身份，任何「顺带」返回的数据都会变成信息泄漏面。
+ */
+export interface MapPublicViewOptions {
+  /** 回信指向的原信编号；由 service 查好后传入，mapper 不碰数据库 */
+  replyToLetterNo?: string | null;
+  /** 图片附件；由 service 查好后传入 */
+  attachments?: LetterAttachmentView[];
+}
+
+export function mapPublicLetterView(
+  row: LetterWithUsers,
+  options: MapPublicViewOptions = {},
+): PublicLetterView {
+  const body = resolveBodyText(row);
+  return {
+    letterNo: row.letterNo ?? '',
+    title: row.subject !== null && row.subject.length > 0 ? row.subject : buildPreview(body),
+    fromEmail: resolveFromEmail(row),
+    toEmail: row.toEmail ?? '',
+    signature: row.signature,
+    replyToLetterNo: options.replyToLetterNo ?? null,
+    createdAt: row.createdAt.toISOString(),
+    contentText: body,
+    contentHtml: row.contentHtml,
+    attachments: options.attachments ?? [],
+    scopeNotice: PUBLIC_SCOPE_NOTICE,
+  };
+}
+
+/** 邮箱往来列表项：`direction` 由调用方按当前账号邮箱判定。 */
+export function mapMeLetterSummary(
+  row: LetterWithUsers,
+  currentEmail: string,
+): MeLetterSummary {
+  const normalizedCurrent = normalizeEmail(currentEmail);
+  const from = normalizeEmail(resolveFromEmail(row));
+  const to = normalizeEmail(row.toEmail ?? '');
+  const isOut = from === normalizedCurrent && to !== normalizedCurrent;
+  const otherEmail = isOut ? row.toEmail ?? '' : resolveFromEmail(row);
+  const body = resolveBodyText(row);
+  return {
+    letterNo: row.letterNo ?? '',
+    letterId: row.id,
+    direction: isOut ? 'out' : 'in',
+    otherEmail,
+    title: row.subject !== null && row.subject.length > 0 ? row.subject : buildPreview(body),
+    preview: buildPreview(body),
+    createdAt: row.createdAt.toISOString(),
+    status: row.status,
+  };
+}
+
+/**
+ * 注册用户按编号查看详情。
+ *
+ * 与公共视图的差别只在 `isParticipant` 相关字段：参与者可看权限与往来入口，
+ * 非参与者退化为单封只读（与匿名同等待遇）。
+ */
+export function mapMeLetterDetail(
+  row: LetterWithUsers,
+  currentEmail: string,
+  permissions: LetterPermissions | null,
+  attachments: LetterAttachmentView[] = [],
+): MeLetterDetail {
+  const normalizedCurrent = normalizeEmail(currentEmail);
+  const isParticipant =
+    normalizeEmail(resolveFromEmail(row)) === normalizedCurrent ||
+    normalizeEmail(row.toEmail ?? '') === normalizedCurrent;
+  const body = resolveBodyText(row);
+  return {
+    letterNo: row.letterNo ?? '',
+    letterId: row.id,
+    title: row.subject !== null && row.subject.length > 0 ? row.subject : buildPreview(body),
+    fromEmail: resolveFromEmail(row),
+    toEmail: row.toEmail ?? '',
+    createdAt: row.createdAt.toISOString(),
+    contentText: body,
+    contentHtml: row.contentHtml,
+    signature: row.signature,
+    attachments,
+    status: row.status,
+    isParticipant,
+    canViewThread: isParticipant,
+    permissions: isParticipant ? permissions : null,
   };
 }

@@ -1,0 +1,136 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/*
+ * Hero 是首屏唯一主体：删掉下方卡片后，用 min-height 让 Hero 吸收剩余空白，
+ * 否则内容底边停在 287px，页面下方会留 415px 空白（视口的 56%），像没做完。
+ * 上限 520px 避免超宽屏把 Hero 拉到失衡。
+ */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.4fr);
+  gap: var(--space-6);
+  align-content: center;
+  align-items: center;
+  min-height: min(56vh, 480px);
+  padding: var(--space-10) var(--space-8);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.heroCopy {
+  min-width: 0;
+}
+
+.title {
+  margin: var(--space-4) 0 var(--space-4);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-4xl);
+  line-height: var(--line-height-tight);
+  color: var(--text-primary);
+}
+
+.lead {
+  margin: 0 0 var(--space-6);
+  max-width: 60ch;
+  color: var(--text-secondary);
+  font-size: var(--font-size-lg);
+}
+
+.heroActions {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.primary {
+  composes: btnPrimary btnMd from '../../styles/buttons.module.css';
+}
+
+.outline {
+  composes: btnOutline btnMd from '../../styles/buttons.module.css';
+}
+
+.stamp {
+  justify-self: center;
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: var(--tracking-wider);
+  transform: rotate(-2deg);
+}
+
+.stampLabel {
+  font-size: var(--font-size-xs);
+  letter-spacing: var(--tracking-stamp);
+}
+
+.stampValue {
+  font-size: var(--font-size-md);
+}
+
+@media (max-width: 1023px) {
+  .hero {
+    grid-template-columns: 1fr;
+    padding: var(--space-8) var(--space-6);
+  }
+
+  .stamp {
+    justify-self: start;
+    transform: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .hero {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .title {
+    font-size: var(--font-size-3xl);
+  }
+
+  .primary,
+  .outline {
+    width: 100%;
+  }
+}
+
+.accountHint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.accountHint svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.accountLink {
+  margin-left: var(--space-2);
+  color: var(--accent);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.accountLink:hover {
+  color: var(--accent-hover);
+}

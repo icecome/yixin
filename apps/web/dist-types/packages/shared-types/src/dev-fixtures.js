@@ -62,5 +62,6 @@ export const DEV_SEED_LETTERS = [
         sentDaysAgo: 3,
         etaHours: 30,
         deliveredDaysAgo: 1,
+        letterNo: 'YX-20261207-SEED',
     },
 ];

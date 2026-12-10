@@ -1,0 +1,150 @@
+/* apps/web/src/styles/buttons.module.css —— 按钮唯一真源
+ *
+ * 各页面通过 `composes:` 继承，不再各自定义 .primary / .outline / .ghost。
+ *
+ * 尺寸：sm 36 / md 44 / lg 52
+ * 圆角：统一 --radius-sm（8px）
+ * 触控：所有尺寸命中区 >= 44x44（sm 用伪元素扩展）
+ *
+ * 用法：
+ *   .primary { composes: btnPrimary btnMd from '../../styles/buttons.module.css'; }
+ */
+
+/* ═══ 基类 ═══
+ * 所有变体与尺寸都必须 composes 本类，否则会丢失
+ * display / align-items / justify-content / cursor / 焦点环 等基础能力。
+ * 历史教训：变体类漏了 composes 时，<Link> 套按钮类会退化成行内元素，
+ * 文字贴顶不居中（<button> 因浏览器默认行为侥幸正常，掩盖了问题）。
+ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-normal) var(--ease-out),
+    border-color var(--dur-normal) var(--ease-out),
+    color var(--dur-normal) var(--ease-out);
+}
+
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn[aria-busy='true'] {
+  cursor: progress;
+}
+
+/* 小尺寸：视觉 36px，命中区扩展到 44x44 */
+.btnSm {
+  composes: btn;
+  height: var(--control-height-sm);
+  min-width: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+.btnSm::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--touch-target) - var(--control-height-sm)) / -2);
+}
+
+.btnMd {
+  composes: btn;
+  height: var(--control-height-md);
+  padding: 0 var(--space-4);
+  font-size: var(--font-size-md);
+}
+
+.btnLg {
+  composes: btn;
+  height: var(--control-height-lg);
+  padding: 0 var(--space-5);
+  font-size: var(--font-size-md);
+}
+
+/* 块级：占满容器宽度 */
+.btnBlock {
+  composes: btn;
+  width: 100%;
+}
+
+/* ═══ 变体 ═══ */
+.btnPrimary {
+  composes: btn;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-ink);
+}
+
+.btnPrimary:active:not(:disabled) {
+  background: var(--accent-active);
+  border-color: var(--accent-active);
+}
+
+.btnOutline {
+  composes: btn;
+  background: var(--bg-surface);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+.btnOutline:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  border-color: var(--text-secondary);
+  color: var(--text-primary);
+}
+
+.btnOutline:active:not(:disabled) {
+  background: var(--bg-sunken);
+}
+
+.btnGhost {
+  composes: btn;
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.btnGhost:hover:not(:disabled) {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.btnGhost:active:not(:disabled) {
+  background: var(--bg-sunken);
+}
+
+.btnDanger {
+  composes: btn;
+  background: var(--state-error-soft);
+  border-color: color-mix(in srgb, var(--state-error) 30%, transparent);
+  color: var(--state-error);
+}
+
+.btnDanger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--state-error) 14%, var(--state-error-soft));
+}
+
+/* ═══ 焦点：统一 2px 环 + 2px 间隔 ═══ */
+.btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

@@ -3,14 +3,14 @@
   flex-direction: column;
   gap: var(--space-2);
   padding-top: var(--space-3);
-  border-top: 1px dashed var(--paper-edge);
+  border-top: 1px dashed var(--border-soft);
 }
 
 .title {
   margin: 0;
-  font-size: calc(var(--space-3) - 2px);
-  color: var(--ink-300);
-  letter-spacing: 0.06em;
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  letter-spacing: var(--tracking-wider);
 }
 
 .row {
@@ -21,16 +21,16 @@
 
 .chip {
   appearance: none;
-  border: 1px solid var(--paper-edge);
-  background: var(--paper-1);
-  color: var(--ink-700);
+  border: 1px solid var(--border-soft);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
   font: inherit;
-  font-size: calc(var(--space-3) - 2px);
+  font-size: var(--font-size-xs);
   padding: var(--space-1) var(--space-3);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
 }
 
 .chip:hover {
-  border-color: var(--ink-300);
+  border-color: var(--text-muted);
 }

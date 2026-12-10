@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LetterDetail } from '@chisu/shared-types';
 
-import { ComposePage } from '../ComposePage';
+import { LegacyComposePage } from '../LegacyComposePage';
 import { useSessionStore } from '../../../features/session/session-store';
 import { jsonResponse, renderWithProviders } from '../../../test-utils/render-with-providers';
 
@@ -53,7 +53,7 @@ function makeDraft(overrides: Partial<LetterDetail> = {}): LetterDetail {
   };
 }
 
-describe('ComposePage', () => {
+describe('LegacyComposePage', () => {
   const fetchMock = vi.fn();
 
   beforeEach(() => {
@@ -73,7 +73,7 @@ describe('ComposePage', () => {
       return jsonResponse({ error: { code: 'NOT_FOUND', message: '未命中', requestId: '', details: {} } }, 404);
     });
 
-    renderWithProviders([{ path: '/letters/:id/edit', element: <ComposePage /> }], '/letters/l_draft_1/edit');
+    renderWithProviders([{ path: '/letters/:id/edit', element: <LegacyComposePage /> }], '/letters/l_draft_1/edit');
 
     const body = (await screen.findByLabelText('信件正文')) as HTMLTextAreaElement;
     await waitFor(() => {
@@ -96,7 +96,7 @@ describe('ComposePage', () => {
       return jsonResponse(makeDraft());
     });
 
-    renderWithProviders([{ path: '/letters/:id/edit', element: <ComposePage /> }], '/letters/l_draft_1/edit');
+    renderWithProviders([{ path: '/letters/:id/edit', element: <LegacyComposePage /> }], '/letters/l_draft_1/edit');
     const body = (await screen.findByLabelText('信件正文')) as HTMLTextAreaElement;
     await waitFor(() => expect(body.value).toBe(DRAFT_CONTENT));
 

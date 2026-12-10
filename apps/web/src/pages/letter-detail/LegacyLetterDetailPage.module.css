@@ -1,0 +1,193 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.headMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-letter);
+  font-size: var(--font-size-2xl);
+  font-weight: 500;
+  color: var(--text-primary);
+  letter-spacing: var(--tracking-wider);
+}
+
+.subline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.route {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.time {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.paper {
+  padding: var(--space-6) var(--space-6);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+}
+
+.line {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-letter);
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-letter);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.blank {
+  margin: 0;
+  height: var(--space-3);
+}
+
+.sealedHint,
+.loading {
+  margin: 0;
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--text-muted);
+  font-family: var(--font-letter);
+  letter-spacing: var(--tracking-wider);
+}
+
+.openGate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-5);
+  border: 1px dashed var(--border-soft);
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, var(--bg-subtle), var(--bg-surface));
+}
+
+.openHint {
+  margin: 0;
+  font-family: var(--font-letter);
+  font-size: var(--font-size-lg);
+  color: var(--text-muted);
+  letter-spacing: var(--tracking-wide);
+}
+
+.receipt {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--state-ok);
+}
+
+.recallSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+}
+
+.eta {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--accent);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.primary {
+  composes: btnPrimary btnMd from '../../styles/buttons.module.css';
+}
+
+
+
+.ghost {
+  composes: btnGhost btnMd from '../../styles/buttons.module.css';
+}
+
+
+.error {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--state-error);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-soft);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--font-letter);
+  font-size: var(--font-size-lg);
+  font-weight: 500;
+  color: var(--text-secondary);
+  letter-spacing: var(--tracking-wider);
+}
+
+.emptyEvents {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.timelineItem {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--font-size-xs);
+}
+
+.timelineTime {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+  flex: none;
+}
+
+.timelineType {
+  color: var(--text-muted);
+  letter-spacing: var(--tracking-wide);
+}

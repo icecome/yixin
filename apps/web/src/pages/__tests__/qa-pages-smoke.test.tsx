@@ -14,8 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LetterDetail } from '@chisu/shared-types';
 
 import { MailboxPage } from '../mailbox/MailboxPage';
-import { ComposePage } from '../compose/ComposePage';
-import { LetterDetailPage } from '../letter-detail/LetterDetailPage';
+import { LegacyComposePage } from '../compose/LegacyComposePage';
+import { LegacyLetterDetailPage } from '../letter-detail/LegacyLetterDetailPage';
 import { SealPage } from '../seal/SealPage';
 import { useSessionStore } from '../../features/session/session-store';
 import { jsonResponse, renderWithProviders, type FetchMock } from '../../test-utils/render-with-providers';
@@ -106,7 +106,7 @@ describe('QA · 前端页面真实挂载渲染（jsdom + Testing Library）', ()
     expect(hasTabText).toBe(true);
   });
 
-  it('ComposePage 可渲染：有可编辑的正文输入区', async () => {
+  it('LegacyComposePage 可渲染：有可编辑的正文输入区', async () => {
     routeFetch((url) => {
       if (url.match(/\/letters\/[^?]+$/) && !url.includes('/letters?')) {
         return jsonResponse(baseLetter({ id: 'l_qa_edit' }));
@@ -114,14 +114,14 @@ describe('QA · 前端页面真实挂载渲染（jsdom + Testing Library）', ()
       return undefined;
     });
 
-    renderWithProviders([{ path: '/letters/:id/edit', element: <ComposePage /> }], '/letters/l_qa_edit/edit');
+    renderWithProviders([{ path: '/letters/:id/edit', element: <LegacyComposePage /> }], '/letters/l_qa_edit/edit');
     await waitFor(() => {
       const textareas = document.querySelectorAll('textarea');
       expect(textareas.length).toBeGreaterThan(0);
     });
   });
 
-  it('LetterDetailPage 可渲染：展示信件主题', async () => {
+  it('LegacyLetterDetailPage 可渲染：展示信件主题', async () => {
     routeFetch((url) => {
       if (url.includes('/thread')) return jsonResponse({ threadId: 'l_qa_2', items: [], myRole: 'sender' });
       if (url.match(/\/letters\/[^?]+$/)) {
@@ -132,7 +132,7 @@ describe('QA · 前端页面真实挂载渲染（jsdom + Testing Library）', ()
       return undefined;
     });
 
-    renderWithProviders([{ path: '/letters/:id', element: <LetterDetailPage /> }], '/letters/l_qa_2');
+    renderWithProviders([{ path: '/letters/:id', element: <LegacyLetterDetailPage /> }], '/letters/l_qa_2');
     await waitFor(() => {
       expect(screen.getByText(/关于十一月的风/)).toBeTruthy();
     });

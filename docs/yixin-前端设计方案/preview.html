@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YIXIN 信笺｜石墨 · 紫檀可交互预览</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg-paper: #ECECEC;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F5F5F5;
+      --text-primary: #1A1A1A;
+      --text-secondary: #5A5A5A;
+      --border: #767676;
+      --accent: #6D4C7D;
+      --accent-hover: #583C66;
+      --accent-ink: #FFFFFF;
+      --accent-soft: #F0E9F4;
+      --focus-ring: #6D4C7D;
+      --success: #147A45;
+      --success-soft: #E8F3EC;
+      --error: #C5221F;
+      --error-soft: #FCECEA;
+      --grid-line: rgba(26, 26, 26, .04);
+      --scrim: rgba(26, 26, 26, .52);
+      --sh-1: 0 1px 2px rgba(26,26,26,.05), 0 8px 24px rgba(26,26,26,.05);
+      --sh-2: 0 12px 36px rgba(26,26,26,.12);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --font-ui: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-letter: "Songti SC", "Source Han Serif SC", Georgia, serif;
+      --font-num: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-paper: #121212;
+      --bg-surface: #1C1C1C;
+      --bg-subtle: #242424;
+      --text-primary: #F5F5F5;
+      --text-secondary: #B0B0B0;
+      --border: #8A8A8A;
+      --accent: #C9ADE0;
+      --accent-hover: #DCC3EE;
+      --accent-ink: #1A1020;
+      --accent-soft: #2A1F33;
+      --focus-ring: #C9ADE0;
+      --success: #7DD7A3;
+      --success-soft: #153326;
+      --error: #FF9E9E;
+      --error-soft: #3A1B1B;
+      --grid-line: rgba(245, 245, 245, .05);
+      --scrim: rgba(0, 0, 0, .68);
+      --sh-1: 0 1px 2px rgba(0,0,0,.32), 0 8px 24px rgba(0,0,0,.18);
+      --sh-2: 0 12px 36px rgba(0,0,0,.42);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font-ui);
+      font-size: 16px;
+      line-height: 1.6;
+      color: var(--text-primary);
+      background-color: var(--bg-paper);
+      background-image: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+    .site-header {
+      position: sticky; top: 0; z-index: 50;
+      height: 64px; background: var(--bg-paper);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      width: min(1200px, calc(100% - 64px)); height: 64px;
+      margin: 0 auto; display: flex; align-items: center; gap: 24px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: .04em; }
+    .brand-mark {
+      width: 38px; height: 38px; border-radius: 10px;
+      display: grid; place-items: center;
+      background: var(--text-primary); color: var(--bg-surface);
+    }
+    .brand-mark svg { width: 20px; height: 20px; }
+    .brand-sub { color: var(--text-secondary); font-size: 12px; font-weight: 500; }
+    .main-nav { margin-left: 40px; display: flex; align-items: center; gap: 8px; flex: 1; }
+    .nav-btn {
+      border: 0; background: transparent; color: var(--text-secondary);
+      padding: 10px 14px; border-radius: var(--radius-sm); font-weight: 600;
+    }
+    .nav-btn:hover { color: var(--text-primary); background: var(--bg-subtle); }
+    .nav-btn.active { color: var(--text-primary); background: var(--bg-subtle); }
+    .nav-btn .badge {
+      display: inline-grid; place-items: center; min-width: 20px; height: 20px;
+      margin-left: 6px; padding: 0 5px; border-radius: 999px;
+      background: var(--bg-subtle); color: var(--text-primary); font: 700 12px/1 var(--font-num);
+    }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .ghost-btn, .outline-btn, .primary-btn {
+      border-radius: var(--radius-sm); padding: 10px 16px; font-weight: 700;
+      border: 1px solid transparent; transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+    }
+    .primary-btn { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .primary-btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); transform: translateY(-1px); }
+    .outline-btn { background: var(--bg-surface); border-color: var(--border); color: var(--text-primary); }
+    .outline-btn:hover { border-color: var(--text-secondary); background: var(--bg-subtle); }
+    .ghost-btn { background: transparent; color: var(--text-secondary); }
+    .ghost-btn:hover { color: var(--text-primary); background: var(--bg-subtle); }
+    .account-chip {
+      display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px;
+      border-radius: 999px; background: var(--bg-subtle); color: var(--text-primary); font-size: 13px;
+    }
+    .account-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
+
+    .page { width: min(1200px, calc(100% - 64px)); margin: 0 auto; padding: 40px 0 72px; }
+    .view { display: none; }
+    .view.active { display: block; animation: fade .2s ease both; }
+    @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+    .hero {
+      border: 1px solid var(--border); border-radius: var(--radius-lg);
+      background: var(--bg-surface); padding: 64px; min-height: 420px;
+      display: grid; grid-template-columns: 1.25fr .75fr; gap: 40px; align-items: center;
+      box-shadow: var(--sh-1);
+    }
+    .eyebrow { color: var(--text-secondary); font-weight: 800; letter-spacing: .18em; font-size: 12px; }
+    .hero h1 { font-family: var(--font-letter); font-size: clamp(32px, 4vw, 56px); line-height: 1.15; margin: 18px 0 18px; }
+    .hero p { color: var(--text-secondary); font-size: 17px; max-width: 60ch; margin: 0 0 30px; }
+    .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+    .hero-actions .primary-btn, .hero-actions .outline-btn { height: 52px; min-width: 160px; }
+    .hero-visual {
+      border: 1px solid var(--border); border-radius: 16px; background: var(--bg-subtle);
+      min-height: 250px; display: grid; place-items: center; text-align: center; padding: 28px;
+    }
+    .letter-mark { font-family: var(--font-letter); font-size: 88px; line-height: 1; color: var(--accent); }
+    .hero-visual p { margin: 12px 0 0; font-size: 14px; }
+    .stamp {
+      display: inline-block; padding: 8px 12px 7px; border: 1px solid var(--accent);
+      border-radius: 8px; color: var(--accent); background: var(--accent-soft);
+      font: 800 13px/1.1 var(--font-num); letter-spacing: .08em; text-transform: uppercase;
+    }
+    .stamp small { display: block; margin-bottom: 4px; font-size: 9px; letter-spacing: .18em; font-weight: 700; }
+    .hero-visual .stamp { transform: rotate(-3deg); }
+
+    .task-board { margin-top: 16px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; }
+    .task-primary, .task-secondary {
+      display: flex; align-items: center; gap: 14px; text-align: left;
+      background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: var(--radius-md); padding: 18px 20px; color: var(--text-primary);
+    }
+    .task-primary { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
+    .task-primary strong, .task-secondary strong { display: block; font-size: 16px; }
+    .task-primary small, .task-secondary small { display: block; color: var(--text-secondary); margin-top: 4px; }
+    .task-primary:hover, .task-secondary:hover { background: var(--bg-subtle); }
+    .task-icon { width: 28px; height: 28px; display: grid; place-items: center; color: var(--text-secondary); }
+    .task-icon svg { width: 22px; height: 22px; }
+    .task-primary .task-icon { color: var(--accent); }
+
+    .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .paper { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 24px; box-shadow: var(--sh-1); }
+    .paper h3 { margin: 0 0 10px; font-family: var(--font-letter); font-size: 20px; }
+    .paper p { margin: 0 0 18px; color: var(--text-secondary); }
+
+    .page-head { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+    .page-head h2 { font-family: var(--font-letter); font-size: 30px; margin: 0; }
+    .page-head p { margin: 8px 0 0; color: var(--text-secondary); max-width: 70ch; }
+    .role-note { display: inline-flex; padding: 8px 12px; border-radius: 999px; background: var(--bg-subtle); color: var(--text-secondary); font-size: 13px; }
+
+    .compose-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+    .editor-shell { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); overflow: hidden; box-shadow: var(--sh-1); }
+    .editor-toolbar {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      min-height: 52px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg-subtle);
+    }
+    .tool-btn {
+      min-width: 36px; height: 36px; border: 1px solid transparent; border-radius: 8px;
+      background: transparent; color: var(--text-primary); font-weight: 700;
+    }
+    .tool-btn:hover { background: var(--bg-surface); border-color: var(--border); }
+    .tool-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .tool-ico { width: 18px; height: 18px; }
+    .tool-note { margin-left: auto; color: var(--text-secondary); font-size: 12px; }
+    .tool-sep { width: 1px; height: 24px; background: var(--border); margin: 0 4px; }
+    .editor-title-wrap { padding: 22px 28px 0; }
+    .editor-title {
+      width: 100%; border: 0; border-bottom: 1px solid var(--border); background: transparent;
+      color: var(--text-primary); padding: 10px 0; font: 700 28px/1.4 var(--font-letter);
+    }
+    .editor-title:focus { outline: none; border-bottom-color: var(--text-primary); }
+    .editor-content {
+      min-height: 460px; max-height: 62vh; overflow: auto; padding: 26px 28px 40px;
+      font-family: var(--font-letter); font-size: 17px; line-height: 2; outline: none;
+    }
+    .editor-content:empty::before { content: attr(data-placeholder); color: var(--text-secondary); }
+    .editor-content p { margin: 0 0 1em; }
+    .editor-footer {
+      display: flex; justify-content: space-between; gap: 12px; align-items: center;
+      padding: 12px 18px; border-top: 1px solid var(--border); background: var(--bg-subtle);
+      color: var(--text-secondary); font-size: 13px;
+    }
+    .side-panel { display: grid; gap: 16px; }
+    .side-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 20px; box-shadow: var(--sh-1); }
+    .side-card h3 { margin: 0 0 14px; font-size: 17px; }
+    .field { margin-bottom: 16px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label { display: block; font-weight: 700; margin-bottom: 7px; }
+    .field input, .field textarea, .field select {
+      width: 100%; border: 1px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--bg-surface); color: var(--text-primary); padding: 11px 12px;
+    }
+    .field input[readonly] { background: var(--bg-subtle); color: var(--text-secondary); }
+    .field input[aria-invalid="true"] { border-color: var(--error); box-shadow: 0 0 0 3px var(--error-soft); }
+    .hint { color: var(--text-secondary); font-size: 12px; margin-top: 5px; }
+    .error { color: var(--error); font-size: 13px; margin-top: 5px; }
+    .number-box { font-family: var(--font-num); font-size: 18px; padding: 14px; border: 1px dashed var(--border); border-radius: var(--radius-sm); background: var(--bg-subtle); text-align: center; }
+    .number-box .stamp { border-color: var(--accent); }
+    .side-actions { display: grid; gap: 10px; }
+    .side-actions .primary-btn { width: 100%; height: 48px; }
+
+    .filter-bar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+    .filter-bar input, .filter-bar select { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); padding: 10px 12px; }
+    .filter-bar input { flex: 1; min-width: 240px; }
+    .segments { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--bg-surface); }
+    .segments button { border: 0; background: transparent; color: var(--text-secondary); padding: 10px 14px; font-weight: 700; }
+    .segments button.active { background: var(--accent); color: var(--accent-ink); }
+    .letter-list { display: grid; gap: 14px; }
+    .letter-card {
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md);
+      padding: 20px 22px; box-shadow: var(--sh-1); cursor: pointer;
+      display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start;
+    }
+    .letter-card:hover { border-color: var(--text-secondary); transform: translateY(-1px); }
+    .letter-card h3 { margin: 8px 0 6px; font-family: var(--font-letter); font-size: 21px; }
+    .letter-card p { margin: 0; color: var(--text-secondary); }
+    .letter-meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--text-secondary); }
+    .chip { display: inline-flex; padding: 4px 10px; border-radius: 999px; background: var(--bg-subtle); color: var(--text-primary); font-size: 12px; font-weight: 700; }
+    .chip.success { background: var(--success-soft); color: var(--success); }
+    .letter-no { font-family: var(--font-num); font-weight: 700; color: var(--accent); }
+    .letter-side { text-align: right; color: var(--text-secondary); font-size: 13px; }
+    .empty { text-align: center; padding: 64px 24px; border: 1px dashed var(--border); border-radius: var(--radius-md); color: var(--text-secondary); }
+    .empty-icon { width: 44px; height: 44px; margin: 0 auto 12px; color: var(--text-secondary); }
+    .empty-icon svg { width: 44px; height: 44px; }
+    .empty h3 { color: var(--text-primary); margin: 0 0 6px; }
+
+    .find-box { max-width: 720px; margin: 0 auto; }
+    .find-panel { border: 1px solid var(--border); background: var(--bg-surface); padding: 32px; border-radius: var(--radius-lg); box-shadow: var(--sh-1); }
+    .find-panel h2 { font-family: var(--font-letter); font-size: 28px; margin: 12px 0; }
+    .find-panel p { color: var(--text-secondary); margin: 0 0 24px; }
+    .find-input { display: flex; gap: 12px; }
+    .find-input input { flex: 1; min-width: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: 700 18px/1.4 var(--font-num); letter-spacing: .06em; text-transform: uppercase; }
+    .find-tips { margin-top: 18px; color: var(--text-secondary); font-size: 13px; }
+    .notice { margin-top: 24px; padding: 16px 18px; border-radius: 12px; border-left: 4px solid var(--text-primary); background: var(--bg-subtle); color: var(--text-primary); }
+
+    .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+    .letter-paper { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--sh-1); padding: 36px; }
+    .letter-paper h2 { font-family: var(--font-letter); font-size: 30px; margin: 0 0 18px; }
+    .letter-body { font-family: var(--font-letter); font-size: 17px; line-height: 2; max-width: 34em; white-space: pre-wrap; }
+    .detail-meta { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 24px; }
+    .detail-meta dd { color: var(--text-primary); }
+    .detail-meta .letter-no { color: var(--accent); }
+    .detail-meta dl { margin: 0; }
+    .detail-meta dt { color: var(--text-secondary); font-size: 12px; margin-top: 14px; }
+    .detail-meta dd { margin: 4px 0 0; font-weight: 700; overflow-wrap: anywhere; }
+    .scope-note { margin-top: 16px; padding: 14px; border-radius: 12px; background: var(--bg-surface); color: var(--text-secondary); font-size: 13px; }
+    .thread-card { margin-top: 20px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 20px; }
+    .thread-card h3 { margin: 0 0 12px; font-size: 17px; }
+    .thread-item { padding: 10px 0; border-top: 1px solid var(--border); cursor: pointer; }
+    .thread-item:first-of-type { border-top: 0; }
+    .thread-item:hover { color: var(--text-secondary); }
+
+    .success-panel { text-align: center; max-width: 680px; margin: 0 auto; }
+    .success-icon { width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 50%; background: var(--bg-subtle); color: var(--accent); display: grid; place-items: center; }
+    .success-icon svg { width: 30px; height: 30px; }
+    .success-panel h2 { font-family: var(--font-letter); font-size: 30px; margin: 0 0 12px; }
+    .success-panel p { color: var(--text-secondary); }
+    .success-number { margin: 24px 0; padding: 20px; border: 1px dashed var(--border); border-radius: 14px; background: var(--bg-subtle); font: 800 24px/1.3 var(--font-num); }
+    .success-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+
+    .toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); z-index: 100; background: var(--text-primary); color: var(--bg-paper); padding: 12px 18px; border-radius: 999px; box-shadow: var(--sh-2); opacity: 0; pointer-events: none; transition: opacity 180ms ease, transform 180ms ease; }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .footer { border-top: 1px solid var(--border); color: var(--text-secondary); text-align: center; padding: 28px 16px 40px; font-size: 13px; }
+
+    @media (max-width: 1023px) {
+      .compose-layout, .detail-grid { grid-template-columns: 1fr; }
+      .side-panel { grid-template-columns: repeat(2, 1fr); }
+      .cards { grid-template-columns: repeat(2, 1fr); }
+      .main-nav { margin-left: 12px; }
+    }
+    @media (max-width: 767px) {
+      .header-inner, .page { width: calc(100% - 32px); }
+      .site-header, .header-inner { height: 56px; }
+      .brand-sub, .main-nav { display: none; }
+      .header-actions { margin-left: auto; }
+      .account-chip span:last-child { display: none; }
+      .hero { grid-template-columns: 1fr; padding: 28px 20px; min-height: auto; }
+      .hero h1 { font-size: 32px; }
+      .hero-visual { min-height: 160px; }
+      .task-board { grid-template-columns: 1fr; }
+      .cards, .side-panel { grid-template-columns: 1fr; }
+      .section-title, .page-head { align-items: start; flex-direction: column; }
+      .editor-content { min-height: 340px; padding: 20px; }
+      .editor-title-wrap { padding: 18px 20px 0; }
+      .letter-card { grid-template-columns: 1fr; }
+      .letter-side { text-align: left; }
+      .find-input { flex-direction: column; }
+      .page { padding-bottom: 48px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand" aria-label="YIXIN 信笺"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span><div>YIXIN<br><span class="brand-sub">普通收信与发信</span></div></div>
+        <nav class="main-nav" aria-label="主导航">
+          <button class="nav-btn active" data-view="home">首页</button>
+          <button class="nav-btn auth-only" data-view="inbox">我的邮箱 <span class="badge" id="unreadBadge">0</span></button>
+          <button class="nav-btn" data-view="find">编号查信</button>
+          <button class="nav-btn" data-view="compose">写信</button>
+        </nav>
+        <div class="header-actions">
+          <button class="ghost-btn" id="themeToggle">切到暗色</button>
+          <button class="outline-btn" id="roleToggle">切换账号</button>
+          <span class="account-chip"><span class="account-dot"></span><span id="accountText">匿名访客</span></span>
+        </div>
+      </div>
+    </header>
+
+    <main class="page" id="mainContent">
+      <section class="view active" id="view-home" aria-labelledby="homeTitle">
+        <div class="hero">
+          <div>
+            <div class="eyebrow">普通信件 · 编号可查</div>
+            <h1 id="homeTitle">把想说的话，写成一封信。</h1>
+            <p id="homeLead">无需注册即可写信；凭信件编号，可查看指定那一封信。</p>
+            <div class="hero-actions">
+              <button class="primary-btn" data-go="compose">写一封信</button>
+              <button class="outline-btn" data-go="find">凭编号查信</button>
+            </div>
+          </div>
+          <div class="hero-visual" aria-hidden="true"><div><div class="stamp"><small>LETTER NO.</small>YX-20261210-XXXX</div><p>每封信都有唯一编号</p></div></div>
+        </div>
+        <div class="task-board" aria-label="主要操作">
+          <button class="task-primary" data-go="compose">
+            <span class="task-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg></span>
+            <span><strong>写一封信</strong><small>匿名或账号用户均可寄出，成功后生成编号</small></span>
+          </button>
+          <button class="task-secondary" data-go="find">
+            <span class="task-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+            <span><strong>凭编号查信</strong><small>只看编号对应的一封，不按邮箱反查他人信件</small></span>
+          </button>
+          <button class="task-secondary auth-only" data-go="inbox">
+            <span class="task-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span>
+            <span><strong>我的邮箱</strong><small>按当前邮箱查看发出与收到的往来信件</small></span>
+          </button>
+          <button class="task-secondary anonymous-only" id="registerCue">
+            <span class="task-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+            <span><strong>了解账号</strong><small>注册后可用自己的邮箱查看多封往来信件</small></span>
+          </button>
+        </div>
+        <div class="notice" id="permissionNotice" hidden></div>
+        <div class="notice" id="permissionNotice" hidden></div>
+      </section>
+
+      <section class="view" id="view-compose" aria-labelledby="composeTitle">
+        <div class="page-head">
+          <div><h2 id="composeTitle">写一封信</h2><p>正文编辑器为中心主区；收件信息放在右侧栏。</p></div>
+          <span class="role-note" id="composeRole">匿名访客发信</span>
+        </div>
+        <div class="compose-layout">
+          <div class="editor-shell">
+            <div class="editor-toolbar" role="toolbar" aria-label="正文编辑工具栏">
+              <button type="button" class="tool-btn" data-command="bold" aria-label="加粗" aria-pressed="false"><strong>B</strong></button>
+              <button type="button" class="tool-btn" data-command="italic" aria-label="斜体" aria-pressed="false"><em>I</em></button>
+              <button type="button" class="tool-btn" data-command="underline" aria-label="下划线" aria-pressed="false"><u>U</u></button>
+              <span class="tool-sep" aria-hidden="true"></span>
+              <button type="button" class="tool-btn" data-command="insertUnorderedList" aria-label="项目符号"><svg class="tool-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="7" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="5" cy="17" r="1"/><path d="M9 7h11M9 12h11M9 17h11"/></svg></button>
+              <button type="button" class="tool-btn" data-command="insertOrderedList" aria-label="编号列表"><svg class="tool-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h1v5M3 17h3l-3 3h3M9 7h11M9 12h11M9 17h11"/></svg></button>
+              <button type="button" class="tool-btn" data-command="formatBlock" data-value="blockquote" aria-label="引用" aria-pressed="false"><svg class="tool-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 7h5v5H7zM13 7h5v5h-5z"/><path d="M7 12c0 3 2 5 5 5"/></svg></button>
+              <span class="tool-sep" aria-hidden="true"></span>
+              <button type="button" class="tool-btn" data-command="undo" aria-label="撤销"><svg class="tool-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6"/></svg></button>
+              <button type="button" class="tool-btn" data-command="redo" aria-label="重做"><svg class="tool-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 7 5 5-5 5"/><path d="M20 12H10a6 6 0 0 0-6 6"/></svg></button>
+              <span class="tool-note">富文本编辑位 · 可替换为 Tiptap</span>
+            </div>
+            <div class="editor-title-wrap"><label class="sr-only" for="editorTitle">标题（选填）</label><input id="editorTitle" class="editor-title" maxlength="60" placeholder="标题（选填）"></div>
+            <div id="editor" class="editor-content" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="写下您想说的话…"></div>
+            <div class="editor-footer"><span id="count">0 / 5000</span><span id="editorError" class="error" hidden></span></div>
+          </div>
+          <aside class="side-panel">
+            <form class="side-card" id="composeForm" novalidate>
+              <h3>信件信息</h3>
+              <div class="field">
+                <label for="fromEmail">发件邮箱</label>
+                <input id="fromEmail" readonly>
+                <div class="hint" id="fromHint">账号邮箱自动带入；匿名显示为「匿名访客」。</div>
+              </div>
+              <div class="field">
+                <label for="toEmail">收件邮箱 *</label>
+                <input id="toEmail" type="email" required placeholder="name@example.com">
+                <div class="error" id="toEmailError" hidden></div>
+              </div>
+              <div class="field anonymous-only">
+                <label for="contactEmail">联系邮箱（选填）</label>
+                <input id="contactEmail" type="email" placeholder="让对方知道回信地址">
+                <div class="hint">不创建账号，也不赋予收信箱权限。</div>
+                <div class="error" id="contactEmailError" hidden></div>
+              </div>
+              <div class="field">
+                <label for="visibility">可见范围</label>
+                <select id="visibility"><option value="private">私密</option><option value="public">公开</option></select>
+              </div>
+              <div class="field"><div class="number-box"><span class="stamp"><small>LETTER NO.</small>YX-YYYYMMDD-XXXX</span></div><div class="hint">寄出后自动生成唯一编号。</div></div>
+              <div class="side-actions">
+                <button class="primary-btn" type="submit">寄出这封信 →</button>
+                <button class="outline-btn" type="button" data-go="home">返回首页</button>
+              </div>
+            </form>
+            <div class="side-card">
+              <h3>编辑器说明</h3>
+              <p class="hint" style="margin-top:0">当前是富文本编辑位占位，生产建议接 Tiptap 2（StarterKit + Link + Underline + Placeholder + Table）。入库前对 HTML 做白名单清洗。</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="view" id="view-inbox" aria-labelledby="inboxTitle">
+        <div class="page-head"><div><h2 id="inboxTitle">我的邮箱</h2><p id="inboxLead">按当前账号邮箱查看全部往来信件。</p></div><span class="role-note" id="inboxRole">当前邮箱</span></div>
+        <div class="filter-bar">
+          <input id="searchInput" type="search" placeholder="搜索编号、对方邮箱、标题或正文">
+          <div class="segments" role="group" aria-label="方向筛选"><button class="active" data-filter="all">全部</button><button data-filter="in">收到</button><button data-filter="out">发出</button></div>
+          <button class="primary-btn" data-go="compose">写一封信</button>
+        </div>
+        <div class="letter-list" id="letterList"></div>
+      </section>
+
+      <section class="view" id="view-find" aria-labelledby="findTitle">
+        <div class="find-box">
+          <div class="find-panel">
+            <div class="eyebrow">LETTER NUMBER</div><h2 id="findTitle">凭编号查信</h2><p>输入完整信件编号，只查看编号对应的那一封信。</p>
+            <form class="find-input" id="findForm" novalidate><label class="sr-only" for="findInput">信件编号</label><input id="findInput" placeholder="例如 YX-20261210-A7K9" autocomplete="off" required><button class="primary-btn" type="submit">查找信件</button></form>
+            <div class="find-tips">编号格式：YX-YYYYMMDD-XXXX。大小写不敏感，自动去除空格。</div>
+          </div>
+          <div class="notice" id="findNotice" hidden></div>
+        </div>
+      </section>
+
+      <section class="view" id="view-detail" aria-labelledby="detailTitle">
+        <div class="page-head"><div><h2 id="detailTitle">信件详情</h2><p id="detailLead">按编号查看的单封来信。</p></div><button class="outline-btn" id="backButton">返回</button></div>
+        <div class="detail-grid">
+          <article class="letter-paper"><h2 id="detailSubject">标题</h2><div class="letter-meta" id="detailMeta"></div><div class="letter-body" id="detailBody"></div></article>
+          <aside>
+            <div class="detail-meta"><dl><dt>信件编号</dt><dd id="detailNo"></dd><dt>发件邮箱</dt><dd id="detailFrom"></dd><dt>收件邮箱</dt><dd id="detailTo"></dd><dt>寄出时间</dt><dd id="detailTime"></dd></dl><button class="outline-btn" id="copyNo">复制编号</button><div class="scope-note" id="scopeNote">仅展示编号对应的一封信，不提供该收件人的其他信件。</div></div>
+            <div class="thread-card" id="threadCard" hidden><h3 id="threadTitle">与该邮箱的往来</h3><div id="threadList"></div></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="view" id="view-success" aria-labelledby="successTitle">
+        <div class="success-panel"><div class="success-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg></div><h2 id="successTitle">信已寄出</h2><p id="successLead">请记住这封信的编号。</p><div class="success-number"><span class="stamp"><small>LETTER NO.</small><span id="successNumber"></span></span></div><div class="success-actions"><button class="primary-btn" id="copySuccessNo">复制编号</button><button class="outline-btn" id="viewJustSent">查看这封信</button><button class="ghost-btn" data-go="home">返回首页</button></div></div>
+      </section>
+
+      <section class="view" id="view-help" aria-labelledby="helpTitle">
+        <div class="page-head"><div><h2 id="helpTitle">使用说明</h2><p>当前预览按石墨灰底、白色卡面、紫檀强调、邮箱账号、编号查信与富文本编辑位编排。</p></div></div>
+        <div class="cards"><article class="paper"><h3>账号</h3><p>注册用户以邮箱作为账号标识，信箱按当前邮箱筛选全部往来信件。</p></article><article class="paper"><h3>编号</h3><p>每封信有唯一编号。匿名用户输入编号后只能看到这一封。</p></article><article class="paper"><h3>编辑器</h3><p>正文区是编辑主任务；右侧填写收件信息。生产接入 Tiptap 2。</p></article></div>
+      </section>
+    </main>
+
+    <footer class="footer">YIXIN 信笺 · 石墨 · 紫檀可交互预览 · 数据仅保存在当前浏览器会话</footer>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+      const STORAGE_KEY = "yixin-preview-v3";
+      const accounts = [{ email: "lin@example.com", name: "林一" }, { email: "zhou@example.com", name: "周然" }];
+      function nowStamp() {
+        const date = new Date(); const pad = (v) => String(v).padStart(2, "0");
+        return { iso: date.toISOString(), day: `${date.getFullYear()}${pad(date.getMonth()+1)}${pad(date.getDate())}`, display: `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}` };
+      }
+      function seedLetters() {
+        return [
+          { letterNo: "YX-20261209-K2M8", fromEmail: "zhou@example.com", toEmail: "lin@example.com", title: "关于下周的见面", body: "林一：\n\n下周的见面我记着。那天如果时间合适，我们把想说的话慢慢说完。路上风大，记得带件外套。\n\n周然", createdAt: "2026-12-09T15:20:00.000Z", createdDisplay: "2026-12-09 23:20" },
+          { letterNo: "YX-20261208-P7R3", fromEmail: "lin@example.com", toEmail: "zhou@example.com", title: "回信", body: "周然：\n\n收到你的信了。那天我也会早点出发，带上一封写给你的回信。\n\n林一", createdAt: "2026-12-08T09:10:00.000Z", createdDisplay: "2026-12-08 17:10" },
+          { letterNo: "YX-20261207-D4N6", fromEmail: "anonymous@example.net", toEmail: "lin@example.com", title: "一封没有署名的信", body: "你好。\n\n这封信没有账号来源，只有收件邮箱。你不需要知道我是谁，只要知道有人认真读过你写下的话。\n\n一位访客", createdAt: "2026-12-07T04:30:00.000Z", createdDisplay: "2026-12-07 12:30" }
+        ];
+      }
+      function loadState() {
+        try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) { const parsed = JSON.parse(raw); if (parsed && Array.isArray(parsed.letters)) return parsed; } } catch (error) { /* use seed state */ }
+        return { accountIndex: -1, letters: seedLetters(), theme: "light" };
+      }
+      const state = loadState();
+      let currentView = "home", currentLetterNo = null, directionFilter = "all", searchQuery = "", lastDetailView = "home", lastSentNo = null;
+      const $ = (s) => document.querySelector(s);
+      const $$ = (s) => Array.from(document.querySelectorAll(s));
+      const currentEmail = () => state.accountIndex >= 0 ? accounts[state.accountIndex].email : null;
+      const isAuthenticated = () => state.accountIndex >= 0;
+      function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+      function toast(message) { const el = $("#toast"); el.textContent = message; el.classList.add("show"); clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove("show"), 2400); }
+      function escapeHtml(value) { return String(value).replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
+      function normalizeNo(value) { return String(value || "").replace(/\s+/g, "").toUpperCase(); }
+      function generateNo() { const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const stamp=nowStamp(); let suffix=""; for (let i=0;i<4;i++) suffix += chars[Math.floor(Math.random()*chars.length)]; return `YX-${stamp.day}-${suffix}`; }
+      function reflectRole() {
+        const authenticated = isAuthenticated(); const email = currentEmail();
+        $("#accountText").textContent = authenticated ? email : "匿名访客";
+        $("#composeRole").textContent = authenticated ? `${email} 发信` : "匿名访客发信";
+        $("#fromEmail").value = authenticated ? email : "匿名访客";
+        $("#fromHint").textContent = authenticated ? "账号邮箱自动带入，不可编辑。" : "匿名显示为「匿名访客」；联系邮箱只作为回信线索。";
+        $("#inboxRole").textContent = authenticated ? email : "仅注册用户";
+        $("#inboxLead").textContent = authenticated ? `按 ${email} 查看全部发出与收到信件。` : "匿名状态不提供邮箱信箱；请切换账号后查看。";
+        $("#homeLead").textContent = authenticated ? `${email} 下的发出与收到信件都可以查看。也可以凭编号查看指定单封。` : "无需注册即可写信；凭信件编号，可查看指定那一封信。";
+        $$(".auth-only").forEach((el) => { el.hidden = !authenticated; });
+        $$(".anonymous-only").forEach((el) => { el.hidden = authenticated; });
+        $$(".nav-btn.auth-only").forEach((el) => { el.hidden = !authenticated; });
+        $("#roleToggle").textContent = authenticated ? "切换账号" : "模拟登录";
+        const count = authenticated ? state.letters.filter((l) => l.toEmail === email).length : 0;
+        $("#unreadBadge").textContent = String(count);
+      }
+      function switchView(view) {
+        if (view === "inbox" && !isAuthenticated()) { showPermissionNotice("我的邮箱仅对注册用户开放。匿名状态可以写信，也可以凭编号查看指定信件。"); return; }
+        currentView = view;
+        $$(".view").forEach((s) => s.classList.remove("active"));
+        const target = document.getElementById(`view-${view}`); if (target) target.classList.add("active");
+        $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+        $("#permissionNotice").hidden = true; window.scrollTo({ top: 0, behavior: "smooth" });
+        if (view === "inbox") renderInbox();
+        if (view === "find") $("#findInput").focus();
+        if (view === "compose") $("#toEmail").focus();
+      }
+      function showPermissionNotice(message) { switchView("home"); const n = $("#permissionNotice"); n.textContent = message; n.hidden = false; setTimeout(() => { n.hidden = true; }, 5000); }
+      function renderInbox() {
+        const email = currentEmail(); const query = searchQuery.trim().toLowerCase();
+        const filtered = state.letters.filter((letter) => {
+          if (!email || (letter.fromEmail !== email && letter.toEmail !== email)) return false;
+          const direction = letter.fromEmail === email ? "out" : "in";
+          if (directionFilter !== "all" && direction !== directionFilter) return false;
+          if (!query) return true;
+          return [letter.letterNo, letter.fromEmail, letter.toEmail, letter.title, letter.body].some((v) => String(v).toLowerCase().includes(query));
+        });
+        const list = $("#letterList");
+        if (!filtered.length) {
+          list.innerHTML = `<div class="empty"><div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></div><h3>这个邮箱还没有往来信件</h3><p>写一封信开始往来，或等待别人写给你的来信。</p><button class="primary-btn" data-go="compose">写一封信</button></div>`; return;
+        }
+        list.innerHTML = filtered.map((letter) => {
+          const direction = letter.fromEmail === email ? "out" : "in"; const other = direction === "out" ? letter.toEmail : letter.fromEmail;
+          return `<article class="letter-card" data-no="${escapeHtml(letter.letterNo)}" tabindex="0" role="button"><div><div class="letter-meta"><span class="chip ${direction === "in" ? "success" : ""}">${direction === "out" ? "发出" : "收到"}</span><span class="letter-no">${escapeHtml(letter.letterNo)}</span></div><h3>${escapeHtml(letter.title || letter.body.slice(0,24))}</h3><p>${escapeHtml(letter.body.slice(0,120))}${letter.body.length>120?"…":""}</p><div class="letter-meta"><span>对方：${escapeHtml(other)}</span><span>${escapeHtml(letter.createdDisplay)}</span></div></div><div class="letter-side">查看信件 →</div></article>`;
+        }).join("");
+      }
+      function openDetail(letterNo, sourceView) {
+        const letter = state.letters.find((item) => item.letterNo === letterNo); if (!letter) { toast("未找到该编号对应的信件"); return; }
+        currentLetterNo = letterNo; lastDetailView = sourceView || currentView;
+        $("#detailSubject").textContent = letter.title || letter.body.slice(0,24); $("#detailBody").textContent = letter.body;
+        $("#detailNo").textContent = letter.letterNo; $("#detailFrom").textContent = letter.fromEmail; $("#detailTo").textContent = letter.toEmail; $("#detailTime").textContent = letter.createdDisplay;
+        $("#detailMeta").innerHTML = `<span class="stamp"><small>LETTER NO.</small>${escapeHtml(letter.letterNo)}</span><span>${escapeHtml(letter.createdDisplay)}</span>`;
+        const email = currentEmail(); const participant = isAuthenticated() && (letter.fromEmail === email || letter.toEmail === email); const scope = $("#scopeNote"); const threadCard = $("#threadCard");
+        if (participant) {
+          const other = letter.fromEmail === email ? letter.toEmail : letter.fromEmail;
+          const thread = state.letters.filter((item) => (item.fromEmail === email && item.toEmail === other) || (item.toEmail === email && item.fromEmail === other));
+          scope.textContent = "当前账号是该信件参与者，因此展示与此邮箱的往来列表。"; threadCard.hidden = false;
+          $("#threadTitle").textContent = `与 ${other} 的往来（${thread.length} 封）`;
+          $("#threadList").innerHTML = thread.map((item) => `<div class="thread-item" data-no="${escapeHtml(item.letterNo)}" tabindex="0"><div class="letter-meta"><span class="letter-no">${escapeHtml(item.letterNo)}</span><span>${escapeHtml(item.createdDisplay)}</span></div><div>${escapeHtml(item.title || item.body.slice(0,24))}</div></div>`).join("");
+        } else {
+          scope.textContent = "仅展示编号对应的一封信，不提供该收件人的其他信件。"; threadCard.hidden = true;
+        }
+        $("#detailLead").textContent = participant ? "注册用户查看当前邮箱往来信件。" : "凭编号查看的指定单封，不展示其他往来。";
+        switchView("detail");
+      }
+      function setError(id, message) { const input = $(`#${id}`); const error = $(`#${id}Error`); if (error) { error.hidden = !message; error.textContent = message; } if (input) input.setAttribute("aria-invalid", message ? "true" : "false"); }
+      function submitCompose(event) {
+        event.preventDefault();
+        const toEmail = $("#toEmail").value.trim(); const contactEmail = $("#contactEmail").value.trim(); const title = $("#editorTitle").value.trim(); const body = $("#editor").innerText.trim();
+        let valid = true;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) { setError("toEmail", "请填写有效的收件邮箱。"); valid = false; } else setError("toEmail", "");
+        if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) { setError("contactEmail", "联系邮箱格式不正确。"); valid = false; } else setError("contactEmail", "");
+        if (!body) { $("#editorError").textContent = "请写下正文。"; $("#editorError").hidden = false; valid = false; } else $("#editorError").hidden = true;
+        if (!valid) return;
+        const stamp = nowStamp(); const fromEmail = isAuthenticated() ? currentEmail() : (contactEmail || "匿名访客");
+        const letter = { letterNo: generateNo(), fromEmail, toEmail, title: title || body.split(/[\n。！？!?]/)[0].slice(0,24), body, createdAt: stamp.iso, createdDisplay: stamp.display };
+        state.letters.push(letter); save(); lastSentNo = letter.letterNo;
+        $("#successNumber").textContent = letter.letterNo;
+        $("#successLead").textContent = isAuthenticated() ? "这封信已进入当前邮箱的往来列表。请保存编号。" : "请记住这封信的编号。匿名状态只能凭编号查看这一封。";
+        $("#editorTitle").value = ""; $("#editor").innerHTML = ""; $("#toEmail").value = ""; $("#contactEmail").value = ""; updateCount(); reflectRole(); switchView("success");
+      }
+      function submitFind(event) {
+        event.preventDefault(); const no = normalizeNo($("#findInput").value); const notice = $("#findNotice");
+        if (!no) { notice.textContent = "请输入信件编号。"; notice.hidden = false; return; }
+        const letter = state.letters.find((item) => normalizeNo(item.letterNo) === no);
+        if (!letter) { notice.textContent = "未找到该编号对应的信件，请检查编号后重试。"; notice.hidden = false; return; }
+        notice.hidden = true; openDetail(letter.letterNo, "find");
+      }
+      function updateCount() { const text = $("#editor").innerText.trim(); $("#count").textContent = `${text.length} / 5000`; }
+      function setTheme(theme) { state.theme = theme; document.documentElement.dataset.theme = theme; $("#themeToggle").textContent = theme === "dark" ? "切到亮色" : "切到暗色"; save(); }
+      document.addEventListener("click", (event) => {
+        const go = event.target.closest("[data-go]"); if (go) { switchView(go.dataset.go); return; }
+        const nav = event.target.closest(".nav-btn"); if (nav) { switchView(nav.dataset.view); return; }
+        const tool = event.target.closest(".tool-btn"); if (tool) { document.execCommand(tool.dataset.command, false, tool.dataset.value || null); if (tool.hasAttribute("aria-pressed")) { tool.setAttribute("aria-pressed", tool.getAttribute("aria-pressed") === "true" ? "false" : "true"); } updateCount(); $("#editor").focus(); return; }
+        const card = event.target.closest(".letter-card, .thread-item"); if (card && card.dataset.no) openDetail(card.dataset.no, currentView);
+      });
+      document.addEventListener("keydown", (event) => { if ((event.key === "Enter" || event.key === " ") && event.target.matches(".letter-card, .thread-item")) { event.preventDefault(); openDetail(event.target.dataset.no, currentView); } });
+      $("#composeForm").addEventListener("submit", submitCompose);
+      $("#findForm").addEventListener("submit", submitFind);
+      $("#editor").addEventListener("input", updateCount);
+      $("#searchInput").addEventListener("input", (e) => { searchQuery = e.target.value; renderInbox(); });
+      $$(".segments button").forEach((b) => b.addEventListener("click", () => { directionFilter = b.dataset.filter; $$(".segments button").forEach((i) => i.classList.toggle("active", i === b)); renderInbox(); }));
+      $("#themeToggle").addEventListener("click", () => setTheme(state.theme === "dark" ? "light" : "dark"));
+      $("#roleToggle").addEventListener("click", () => { state.accountIndex += 1; if (state.accountIndex >= accounts.length) state.accountIndex = -1; save(); reflectRole(); toast(isAuthenticated() ? `已切换为账号：${currentEmail()}` : "已切换为匿名访客"); if (currentView === "inbox") { if (!isAuthenticated()) switchView("home"); else renderInbox(); } });
+      $("#registerCue").addEventListener("click", () => showPermissionNotice("本预览用「切换账号」模拟邮箱注册登录；注册后即可查看该邮箱下全部往来信件。"));
+      $("#backButton").addEventListener("click", () => switchView(lastDetailView || "home"));
+      async function copyText(text) { try { await navigator.clipboard.writeText(text); toast("编号已复制"); } catch (error) { toast(`请手动复制：${text}`); } }
+      $("#copyNo").addEventListener("click", () => currentLetterNo && copyText(currentLetterNo));
+      $("#copySuccessNo").addEventListener("click", () => lastSentNo && copyText(lastSentNo));
+      $("#viewJustSent").addEventListener("click", () => lastSentNo && openDetail(lastSentNo, "success"));
+      setTheme(state.theme || "light"); reflectRole(); renderInbox(); updateCount();
+    })();
+  </script>
+</body>
+</html>

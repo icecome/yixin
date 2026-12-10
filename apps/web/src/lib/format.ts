@@ -63,6 +63,8 @@ export function formatDurationChinese(totalSeconds: number): string {
 
 /** 统计中文字符数（码点计数，超长 emoji 也只算 1）。 */
 export function countChars(text: string): number {
+  // 容错：调用方可能从 innerText 取到 undefined（无布局环境）
+  if (typeof text !== 'string') return 0;
   return Array.from(text).length;
 }
 

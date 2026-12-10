@@ -13,11 +13,11 @@
 
 .title {
   margin: 0;
-  font-family: var(--font-serif);
-  font-size: calc(var(--space-6) - 8px);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-2xl);
   font-weight: 500;
-  color: var(--ink-900);
-  letter-spacing: 0.06em;
+  color: var(--text-primary);
+  letter-spacing: var(--tracking-wider);
 }
 
 .meta {
@@ -26,8 +26,8 @@
   gap: var(--space-2);
   margin: 0;
   padding: var(--space-4) var(--space-5);
-  background: var(--paper-0);
-  border: 1px solid var(--paper-edge);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
   border-radius: var(--radius-md);
 }
 
@@ -40,25 +40,25 @@
 .metaRow dt {
   flex: none;
   width: 5em;
-  font-size: calc(var(--space-3) - 1px);
-  color: var(--ink-300);
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
 }
 
 .metaRow dd {
   margin: 0;
-  font-size: calc(var(--space-3) + 1px);
-  color: var(--ink-700);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
 }
 
 .hint {
   margin: 0;
-  font-size: calc(var(--space-3) + 1px);
-  color: var(--ink-300);
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
 }
 
 .error {
   margin: 0;
-  font-size: calc(var(--space-3) - 1px);
+  font-size: var(--font-size-xs);
   color: var(--state-error);
 }
 
@@ -66,7 +66,7 @@
   margin: 0;
   padding: var(--space-8);
   text-align: center;
-  color: var(--ink-300);
+  color: var(--text-muted);
 }
 
 .actions {
@@ -77,40 +77,12 @@
 }
 
 .primary {
-  appearance: none;
-  border: 1px solid var(--ink-900);
-  background: var(--ink-900);
-  color: var(--paper-0);
-  font: inherit;
-  font-size: calc(var(--space-3) + 1px);
-  padding: var(--space-2) var(--space-5);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  transition: opacity 160ms var(--ease-slow);
+  composes: btnPrimary btnMd from '../../styles/buttons.module.css';
 }
 
-.primary:hover:not(:disabled) {
-  opacity: 0.88;
-}
 
-.primary:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
 
 .ghost {
-  appearance: none;
-  border: 1px solid var(--paper-edge);
-  background: transparent;
-  color: var(--ink-500);
-  font: inherit;
-  font-size: calc(var(--space-3) + 1px);
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-md);
-  cursor: pointer;
+  composes: btnGhost btnMd from '../../styles/buttons.module.css';
 }
 
-.ghost:hover {
-  border-color: var(--ink-300);
-  color: var(--ink-700);
-}

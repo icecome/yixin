@@ -212,7 +212,7 @@ export class LetterService {
     const unreadCache = new Map<string, boolean>();
     for (const row of pageRows) {
       let hasUnreadReply = false;
-      if (box === BoxKind.INBOX) {
+      if (box === BoxKind.INBOX && row.recipientId !== null) {
         const rootId = row.rootLetterId ?? row.id;
         if (!unreadCache.has(rootId)) {
           const replies = await this.prisma.letter.count({
@@ -649,7 +649,7 @@ export class LetterService {
         if (source !== null && (source.status === 'OPENED' || source.status === 'DELIVERED')) {
           const from = source.status as 'OPENED' | 'DELIVERED';
           const repGuard = assertTransition(from, 'REPLIED', 'REPLY_SENT', {
-            actorId: source.recipientId,
+            actorId: source.recipientId ?? '',
             senderId: source.senderId,
             recipientId: source.recipientId,
             currentVersion: source.version,
