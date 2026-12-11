@@ -393,6 +393,7 @@ export function useGridAdapter(options: GridAdapterOptions): GridAdapterResult {
         undo();
         return;
       }
+      // redo：Windows Ctrl+Shift+Z / Ctrl+Y，Mac Cmd+Shift+Z（metaKey 已在 mod 中并入）
       if ((key === 'z' && event.shiftKey) || key === 'y') {
         event.preventDefault();
         redo();
