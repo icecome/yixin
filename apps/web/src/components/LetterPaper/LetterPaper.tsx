@@ -28,7 +28,7 @@ import {
   type PaperSize,
   type Sheet,
 } from '../../lib/paper-preset';
-import { FRAME_WIDTH } from '../../lib/paper-preset';
+import { CONTENT_PADDING, FRAME_WIDTH } from '../../lib/paper-preset';
 import { paginateLetter } from '../../lib/paginate';
 import { useSheetSize } from '../../features/letter-font/use-sheet-size';
 import { useCharAdvance } from '../../features/letter-font/use-char-advance';
@@ -109,8 +109,6 @@ export function LetterPaper({
   const sheetStyle: React.CSSProperties = {
     '--sheet-width': `${sheet.width}px`,
     '--sheet-height': `${sheet.height}px`,
-    '--sheet-pad-x': `${sheet.padX}px`,
-    '--sheet-pad-y': `${sheet.padY}px`,
     '--rule-pitch': `${sheet.pitch}px`,
     // 行边界线：从内容区顶端起每 pitch 一条，共 lines + 1 条（+1px 让末线不被裁）
     '--rule-extent': `${sheet.lines * sheet.pitch + 1}px`,
@@ -119,11 +117,16 @@ export function LetterPaper({
     // 正文区填满框内，只扣掉标题占的那一行 / 一列
     '--body-height': `${letterLayout === 'vertical' ? sheet.inkHeight : sheet.inkHeight - (hasTitle ? sheet.pitch : 0)}px`,
     '--body-width': `${letterLayout === 'vertical' ? sheet.inkWidth - (hasTitle ? sheet.pitch : 0) : sheet.inkWidth}px`,
-    // 框线内缩：纸边到框线的距离，界栏与文字都从框线内侧起算
-    '--frame-inset-x': `${sheet.frameInsetX}px`,
-    '--frame-inset-y': `${sheet.frameInsetY}px`,
+    // 框线内缩：纸边到框线的距离，界栏与文字都从框线内侧起算。
+    // 四边各自独立：上下宽、左右窄，且下略宽于上（信笺版心惯例）
+    '--frame-inset-top': `${sheet.frameInsetTop}px`,
+    '--frame-inset-bottom': `${sheet.frameInsetBottom}px`,
+    '--frame-inset-left': `${sheet.frameInsetLeft}px`,
+    '--frame-inset-right': `${sheet.frameInsetRight}px`,
     // 外框比界栏粗：信笺的框线总是比内线醒目
     '--frame-width': `${FRAME_WIDTH}px`,
+    // 框线内侧到版心的内衬：文字与界栏都不贴框线
+    '--content-padding': `${CONTENT_PADDING}px`,
     // 每字步进：由框内宽度 / 每行字数算出，保证每字等宽
     '--char-step': `${sheet.charStep}px`,
     '--rule-color': paper.tint,
@@ -138,7 +141,7 @@ export function LetterPaper({
         {isFirst && hasTitle ? <h2 className={styles.title}>{title}</h2> : null}
 
         {current.html.length > 0 ? (
-          // 分页片段来自服务端清洗后的 HTML，或写信页本地 contenteditable 输出
+          // 分页片段来自服务端清洗后的 HTML，或写信页网格内核输出的白名单 HTML
           <div className={styles.body} dangerouslySetInnerHTML={{ __html: current.html }} />
         ) : (
           <div className={styles.body}>{current.text}</div>

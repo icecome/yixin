@@ -163,7 +163,7 @@
 }
 
 /* ── 信件正文字体切换 ──
- * 由写信页侧栏写入 html[data-letter-font]，默认楷体。
+ * 由写信页侧栏写入 html[data-letter-font]，三档都显式写属性。
  * 只影响 --font-letter 的使用者（信件正文、信纸预览、详情页正文）。
  */
 html[data-letter-font='kai'] {
@@ -172,6 +172,12 @@ html[data-letter-font='kai'] {
 
 html[data-letter-font='fangsong'] {
   --font-letter: var(--font-letter-fangsong);
+}
+
+/* 系统默认必须有独立分支：缺失时移除属性会回落到 :111 的楷体默认值，
+ * 选「系统默认」看起来仍是霞鹜文楷。 */
+html[data-letter-font='system'] {
+  --font-letter: var(--font-sans);
 }
 
 /* ── 信件正文字号切换 ──

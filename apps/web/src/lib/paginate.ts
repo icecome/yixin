@@ -47,6 +47,22 @@ function linesOf(chars: number, perLine: number): number {
   return Math.max(1, Math.ceil(chars / Math.max(1, perLine)));
 }
 
+/** 取块 outerHTML 的完整开标签（含属性）；引号内的 > 不算标签结束。 */
+function openingTagOf(blockHtml: string): string {
+  let quote = '';
+  for (let i = 0; i < blockHtml.length; i += 1) {
+    const ch = blockHtml[i];
+    if (quote !== '') {
+      if (ch === quote) quote = '';
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '>') {
+      return blockHtml.slice(0, i + 1);
+    }
+  }
+  return blockHtml;
+}
+
 /**
  * 纯文本分页：按行切，尽量在换行处断开。
  *
@@ -122,14 +138,18 @@ export function paginateHtml(html: string, perLine: number, linesPerPage: number
     const blockChars = Array.from(blockText).length;
     const blockLines = linesOf(blockChars, perLine);
 
-    // 单块超过整页：按每行字数切成多段，每段恰好一行
+    // 单块超过整页：按「整页容量」切段，每段占满一页的行数，保留原标签属性
     if (blockLines > linesPerPage) {
       flush();
-      const tag = block.tagName.toLowerCase();
+      const openTag = openingTagOf(blockHtml);
+      const closeTag = `</${block.tagName.toLowerCase()}>`;
       const chars = Array.from(blockText);
-      for (let i = 0; i < chars.length; i += perLine) {
-        const slice = chars.slice(i, i + perLine).join('');
-        pages.push({ html: `<${tag}>${escapeHtml(slice)}</${tag}>`, text: slice });
+      // 一段 = 一整页的字数。切成一页一行会让每页只剩一行正文，
+      // 下面十几行界栏全空着——预览页「满页空白」就是这么来的。
+      const capacity = Math.max(1, perLine * linesPerPage);
+      for (let i = 0; i < chars.length; i += capacity) {
+        const slice = chars.slice(i, i + capacity).join('');
+        pages.push({ html: `${openTag}${escapeHtml(slice)}${closeTag}`, text: slice });
       }
       continue;
     }

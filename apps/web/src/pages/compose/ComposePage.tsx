@@ -11,7 +11,7 @@
  * 两个视图共用同一张 B5 纸（同一个 size 对象），切换时纸张尺寸不变。
  *
  * ═══ 为什么用 hidden 而不是条件渲染 ═══
- * 卸载 LetterComposer 会销毁 contenteditable DOM，切回时正文与撤销栈全丢。
+ * 卸载 LetterComposer 会销毁编辑器内核状态，切回时正文与撤销栈全丢。
  * 所以两个视图都常驻，用 `hidden` 切换；`[hidden]{display:none}` 在 global.css 里
  * 强制生效，否则组件的 display:grid 会盖掉它，导致两个视图同时占位、页面被撑高。
  *
@@ -30,6 +30,7 @@ import type { EditorChangePayload } from '../../components/LetterComposer/types'
 import { LetterPaper } from '../../components/LetterPaper/LetterPaper';
 import { readErrorMessage } from '../../lib/http';
 import { LETTER_FONT_OPTIONS, useLetterFont } from '../../features/letter-font/use-letter-font';
+import { useCharAdvance } from '../../features/letter-font/use-char-advance';
 import { LETTER_LAYOUT_OPTIONS, useLetterLayout } from '../../features/letter-font/use-letter-layout';
 import {
   DEFAULT_PAPER_ID,
@@ -96,10 +97,17 @@ export function ComposePage() {
     );
   }, []);
 
+  // 竖排的单字步进不等于字号，必须与写作视图量同一份，否则侧栏行列数与实际纸面不一致
+  const charAdvance = useCharAdvance(
+    LETTER_FONT_SIZE_PX[letterSize],
+    letterLayout,
+    'var(--font-letter)',
+  );
+
   /** 当前纸面的网格：侧栏展示「几行 × 每行几字」。 */
   const sheetGrid = useMemo(
-    () => fitSheet(paperSize.height, LETTER_FONT_SIZE_PX[letterSize], letterLayout),
-    [paperSize, letterSize, letterLayout],
+    () => fitSheet(paperSize.height, LETTER_FONT_SIZE_PX[letterSize], letterLayout, charAdvance),
+    [paperSize, letterSize, letterLayout, charAdvance],
   );
 
   // 回信：按编号拉取原信，预填收件人与引用块
@@ -288,7 +296,7 @@ export function ComposePage() {
       ) : null}
 
       {/* 预览与写作同时挂载，用 hidden 切换：
-          卸载 LetterComposer 会销毁 contenteditable DOM，切回时内容与撤销栈全丢。
+          卸载 LetterComposer 会销毁编辑器内核状态，切回时内容与撤销栈全丢。
           两个视图都是「切换」而不是「追加」，[hidden] 在 global.css 里强制 display:none。 */}
       <div className={styles.body} hidden={mode !== 'write'}>
         <div className={styles.composerColumn}>

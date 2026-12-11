@@ -13,10 +13,24 @@
  *
  * ═══ 尺寸与网格必须互相整除 ═══
  * 界栏线按 pitch 重复绘制，因此：
- *   横排：纸高必须 = 上下留白 + 行数 × pitch
- *   竖排：纸宽必须 = 左右留白 + 列数 × pitch
+ *   横排：纸高 = 上下留白 + 行数 × 行距
+ *   竖排：纸宽 = 左右留白 + 列数 × 列宽
  * 否则最后一格会溢出或残缺，出现「最后一行没有背景/分割线」。
  * 这里由 fitSheet 按版式分别取整，保证整除。
+ *
+ * ═══ 四边留白为什么不对称 ═══
+ * 传统信笺与书籍版心的留白从不四边等宽：天头（上）比地脚（下）略窄，
+ * 两者都明显宽于订口 / 切口（左右）。四边等宽会让纸看起来像「卡片边框」，
+ * 而且左右过宽会把每行字数压得太少，正文显得稀疏。
+ * 这里按纸高的固定比例给三档目标值，左右窄、上下宽，且下 > 上：
+ *   上 5.5%、下 6.6%、左右各 3.6%（基准 = 纸高）
+ * 这三个值就是实际内缩：取整余量留在框内，不再摊回框线外侧，
+ * 所以留白只由纸高决定，切换字号或版式都不会改变。
+ *
+ * ═══ 框线与文字之间还有一道内衬 ═══
+ * 上面的内缩是「纸边到框线」的距离，框线内侧到第一行文字之间
+ * 另有一道 CONTENT_PADDING：文字直接贴住框线会显得局促，
+ * 真实信笺的版心也从不与外框等宽。
  */
 
 /** 版式。 */
@@ -72,23 +86,31 @@ export function getPaper(id: string): PaperPreset {
   return PAPER_PRESETS.find((preset) => preset.id === id) ?? PAPER_PRESETS[0];
 }
 
-/** 纸面留白（左右固定；上下会按行距取整，见 fitSheet）。 */
-export const SHEET_PADDING = { padX: 40, padY: 36 } as const;
+/**
+ * 框线内缩量的目标比例（相对纸高）。
+ *
+ * 数值取传统信笺版心的通行比例：天头 : 地脚 : 左右 ≈ 1 : 1.2 : 0.65。
+ * 换算成纸高百分比即 5.5% : 6.6% : 3.6%，左右明显窄于上下，下略宽于上。
+ *
+ * 这三个值就是实际内缩（纸边到框线）：格子取整的余量并给末端留白，
+ * 不再摊回框线外侧，因此留白与字号、版式完全解耦。
+ */
+export const FRAME_GUTTER_RATIO = { top: 0.055, bottom: 0.066, side: 0.036 } as const;
+
+/** 框线内缩量的下限（px）：小纸下按比例算会贴到框线上，这里兜底。 */
+const MIN_GUTTER = { top: 24, bottom: 28, side: 16 } as const;
 
 /**
- * 框线内缩量（px）：框线不贴纸边，而是向内缩一圈。
+ * 框线内侧到版心的内衬（px）。
  *
- * 真实纸张不会在裁切边缘画框线——印刷时的框线总在纸面之内，
- * 四周留一圈白边。屏幕上也一样：纸边之外已有衬底色与投影区分「纸」与「桌面」，
- * 框线再贴边会显得像卡片边框而不是信笺。
+ * 框线是纸的边界，版心是字的边界，两者之间要留一道窄边，
+ * 否则第一列字、最后一行字会直接压在框线上，看起来挤。
+ * 界栏线也随之收进这道内衬之内，不再顶到框线。
  */
-export const FRAME_INSET = 34;
+export const CONTENT_PADDING = 10;
 
 /** 外框线宽（px）：外框比界栏线粗，是信笺的惯例。 */
 export const FRAME_WIDTH = 3;
-
-/** 界栏线宽（px）：比外框细。 */
-export const RULE_WIDTH = 1;
 
 /** 正文字号（px），与 tokens.css 的三档一致。 */
 export const LETTER_FONT_SIZE_PX = { sm: 17, md: 19, lg: 22 } as const;
@@ -99,10 +121,6 @@ export interface Sheet {
   width: number;
   /** 纸面高（px） */
   height: number;
-  /** 左右留白 */
-  padX: number;
-  /** 上下留白 */
-  padY: number;
   /** 行距（横排）或列宽（竖排），px */
   pitch: number;
   /** 行数（横排）或列数（竖排） */
@@ -117,18 +135,20 @@ export interface Sheet {
   inkHeight: number;
   /** 每字沿书写方向的步进（= 框内宽度 / 每行字数 或 框内高度 / 每列字数） */
   charStep: number;
-  /** 框线内缩量（纸边到框线）：水平方向，px */
-  frameInsetX: number;
-  /** 框线内缩量（纸边到框线）：垂直方向，px */
-  frameInsetY: number;
+  /** 框线内缩量（纸边到框线）：上边，px */
+  frameInsetTop: number;
+  /** 框线内缩量：下边，px（信笺惯例下略宽于上） */
+  frameInsetBottom: number;
+  /** 框线内缩量：左边，px */
+  frameInsetLeft: number;
+  /** 框线内缩量：右边，px */
+  frameInsetRight: number;
 }
 
-/** 纸面尺寸（仅宽高与留白，用于布局）。 */
+/** 纸面尺寸（仅宽高，用于布局）。 */
 export interface PaperSize {
   width: number;
   height: number;
-  padX: number;
-  padY: number;
 }
 
 /** 纸高下限，保证极矮视口下仍有可写的纸。 */
@@ -174,74 +194,104 @@ export function fitSheet(
   const step = Math.max(1, Math.round(charAdvance));
   const fw = FRAME_WIDTH;
 
+  // 三档目标内缩：以纸高为基准，上下宽、左右窄、下略宽于上
+  const targetTop = Math.max(MIN_GUTTER.top, Math.round(height * FRAME_GUTTER_RATIO.top));
+  const targetBottom = Math.max(MIN_GUTTER.bottom, Math.round(height * FRAME_GUTTER_RATIO.bottom));
+  const targetSide = Math.max(MIN_GUTTER.side, Math.round(height * FRAME_GUTTER_RATIO.side));
+
   /**
-   * 把「框内可用尺寸」压成整数倍，余量全部退回外框之外。
+   * 沿一条轴切格子：留白取目标值，取整余量按两侧比例并给留白。
    *
-   * 做法：先按最小外间距算可用长度 → 取能放几个 → 反推框内长度 = 个数 × 步进
-   *      → 剩下的长度均分到框线外侧（左右 / 上下各一半）。
+   * ═══ 为什么余量必须并给留白、不能留在框内 ═══
+   * 早先的做法是把余量原样留在框内（界栏尾部留白）。后果是框内高度
+   * 比「行数 × 行距」多出一截，末行因此比前面的行高一截——肉眼上
+   * 就是「最后一行/一列尺寸和别的不一样」。预览页尤其明显，因为
+   * 界栏只画到 ink，多出来的那一截是光板。
    *
-   * 这样同时满足三个条件：
-   *   1. 每个格子严格等宽 / 等高（长度是个数 × 整数步进）；
-   *   2. 框线与纸边的距离左右相等、上下相等；
-   *   3. 行距是 4 的倍数，界栏线粗细在各 DPR 下一致。
+   * 现在把余量按 leadTarget : trailTarget 的比例分给两端，框内正好
+   * 容纳整数格，末行末列与前面完全等宽等高。代价是留白会有不足
+   * 一格的浮动（横排横向 ≤ step/2，纵向 ≤ pitch/2），换来的是
+   * 网格严丝合缝。
+   *
+   * @param total 该轴的纸面尺寸
+   * @param unit 该轴上一格的尺寸（行距或字步进）
+   * @param leadTarget 起端留白目标
+   * @param trailTarget 末端留白目标
    */
-  const fitAxis = (total: number, unit: number): { count: number; inset: number } => {
-    const avail = total - FRAME_INSET * 2 - fw * 2;
+  const fitAxis = (
+    total: number,
+    unit: number,
+    leadTarget: number,
+    trailTarget: number,
+  ): { count: number; lead: number; trail: number } => {
+    // 框线占两侧，内衬再占两侧：都从可用空间里扣掉
+    const frame = fw * 2 + CONTENT_PADDING * 2;
+    // 兜底：留白吃掉全部空间时按比例压缩，保证至少放得下一格
+    const budget = total - frame - unit;
+    const sum = leadTarget + trailTarget;
+    const scale = sum > budget && sum > 0 ? Math.max(0, budget) / sum : 1;
+    const leadBase = Math.max(0, Math.round(leadTarget * scale));
+    const trailBase = Math.max(0, Math.round(trailTarget * scale));
+
+    const avail = total - leadBase - trailBase - frame;
     const count = Math.max(1, Math.floor(avail / unit));
-    const inner = count * unit;
-    // 余量均分到两侧；除以 2 后可能带小数，保留即可（不影响格子等分）
-    const inset = (total - inner - fw * 2) / 2;
-    return { count, inset };
+    const residue = Math.max(0, avail - count * unit);
+
+    // 余量按两端目标值等比分配；目标都为 0 时对半分
+    const base = leadBase + trailBase;
+    const leadShare = base > 0 ? Math.round((residue * leadBase) / base) : Math.floor(residue / 2);
+    return {
+      count,
+      lead: leadBase + leadShare,
+      trail: trailBase + residue - leadShare,
+    };
   };
+
+  // 横向轴：左右留白对称，取同一目标值
+  const horizontalFit = fitAxis(width, layout === 'vertical' ? pitch : step, targetSide, targetSide);
+  // 纵向轴：上下各自独立，下略宽于上
+  const verticalFit = fitAxis(height, layout === 'vertical' ? step : pitch, targetTop, targetBottom);
 
   if (layout === 'vertical') {
     // 竖排：沿宽度分列（列宽 = pitch），沿高度排字（步进 = step）
-    const colsFit = fitAxis(width, pitch);
-    const rowsFit = fitAxis(height, step);
-    const inkW = colsFit.count * pitch;
-    const inkH = rowsFit.count * step;
     return {
       width,
       height,
-      padX: 0,
-      padY: 0,
       pitch,
-      lines: colsFit.count,
-      perLine: rowsFit.count,
+      lines: horizontalFit.count,
+      perLine: verticalFit.count,
       fontSize,
-      inkWidth: inkW,
-      inkHeight: inkH,
-      frameInsetX: colsFit.inset,
-      frameInsetY: rowsFit.inset,
+      inkWidth: horizontalFit.count * pitch,
+      inkHeight: verticalFit.count * step,
       charStep: step,
+      frameInsetTop: verticalFit.lead,
+      frameInsetBottom: verticalFit.trail,
+      frameInsetLeft: horizontalFit.lead,
+      frameInsetRight: horizontalFit.trail,
     };
   }
 
   // 横排：沿高度分行（行距 = pitch），沿宽度排字（步进 = step）
-  const rowsFit = fitAxis(height, pitch);
-  const colsFit = fitAxis(width, step);
-  const inkW = colsFit.count * step;
-  const inkH = rowsFit.count * pitch;
   return {
     width,
     height,
-    padX: 0,
-    padY: 0,
     pitch,
-    lines: rowsFit.count,
-    perLine: colsFit.count,
+    lines: verticalFit.count,
+    perLine: horizontalFit.count,
     fontSize,
-    inkWidth: inkW,
-    inkHeight: inkH,
-    frameInsetX: colsFit.inset,
-    frameInsetY: rowsFit.inset,
+    inkWidth: horizontalFit.count * step,
+    inkHeight: verticalFit.count * pitch,
     charStep: step,
+    frameInsetTop: verticalFit.lead,
+    frameInsetBottom: verticalFit.trail,
+    frameInsetLeft: horizontalFit.lead,
+    frameInsetRight: horizontalFit.trail,
   };
 }
 
 /** 从 Sheet 取出纯尺寸。 */
 export function sizeOf(sheet: Sheet): PaperSize {
-  return { width: sheet.width, height: sheet.height, padX: sheet.padX, padY: sheet.padY };
+  return { width: sheet.width, height: sheet.height };
 }
 
 /**
@@ -253,17 +303,3 @@ export function textGrid(sheet: Sheet, hasTitle: boolean): { lines: number; capa
   const lines = Math.max(1, sheet.lines - (hasTitle ? 1 : 0));
   return { lines, capacity: lines * sheet.perLine };
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-

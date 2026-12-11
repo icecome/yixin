@@ -1,7 +1,7 @@
 /**
  * 编辑器适配器契约。
  *
- * 设计目标：内核可替换。当前用自写的 contenteditable 适配器，
+ * 设计目标：内核可替换。当前用自写的网格适配器（隐藏 textarea + 自绘），
  * 未来需要表格 / 协同 / Markdown 时可换 Tiptap 适配器，页面组件无需改动。
  */
 
@@ -55,7 +55,7 @@ export interface EditorCapabilities {
 /**
  * 编辑器适配器。
  *
- * 自写内核：mountRef 指向 contenteditable 容器。
+ * 自写内核：mountRef 指向承载输入的隐藏 textarea。
  * 外部内核（如 Tiptap）：mountRef 可为 null，由适配器自行渲染。
  */
 export interface EditorAdapter {

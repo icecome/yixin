@@ -11,6 +11,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CONTENT_PADDING,
   fitSheet,
   FRAME_WIDTH,
   LETTER_FONT_SIZE_PX,
@@ -52,17 +53,27 @@ describe('paper-preset', () => {
     }
   });
 
-  it('界栏覆盖长度 = 行数 × 行距，正好填满框内', () => {
+  it('界栏精确填满框内：取整余量全部并入两端留白，末行与前面各行等高', () => {
     for (const layout of ['horizontal', 'vertical'] as const) {
       for (const size of Object.values(LETTER_FONT_SIZE_PX)) {
         const sheet = fitSheet(600, size, layout);
+        const vertical = layout === 'vertical';
         const extent = sheet.lines * sheet.pitch;
-        // 框内尺寸 = 纸面 − 内缩 × 2 − 框线 × 2
-        const box =
-          layout === 'vertical'
-            ? sheet.width - sheet.frameInsetX * 2 - FRAME_WIDTH * 2
-            : sheet.height - sheet.frameInsetY * 2 - FRAME_WIDTH * 2;
-        expect(extent).toBeCloseTo(box, 5);
+        // 框内尺寸 = 纸面 − 两端内缩 − 框线 × 2 − 内衬 × 2
+        const box = vertical
+          ? sheet.width -
+            sheet.frameInsetLeft -
+            sheet.frameInsetRight -
+            FRAME_WIDTH * 2 -
+            CONTENT_PADDING * 2
+          : sheet.height -
+            sheet.frameInsetTop -
+            sheet.frameInsetBottom -
+            FRAME_WIDTH * 2 -
+            CONTENT_PADDING * 2;
+        // 余量不再留在框内：否则末行会比前面各行高出不足一行的量，
+        // 界栏末线与底框之间会多出一条窄带。
+        expect(extent).toBe(box);
       }
     }
   });
@@ -79,14 +90,53 @@ describe('paper-preset', () => {
     }
   });
 
-  it('框线内缩左右相等、上下相等（余量均分到纸边）', () => {
+  it('框线内缩左右对称、上下宽于左右、下宽于上（信笺版心惯例）', () => {
     for (const layout of ['horizontal', 'vertical'] as const) {
       for (const size of Object.values(LETTER_FONT_SIZE_PX)) {
         const sheet = fitSheet(600, size, layout);
-        // 两侧内缩是同一个值 → 框线必然居中
-        const leftGap = sheet.frameInsetX;
-        const rightGap = sheet.width - sheet.frameInsetX - FRAME_WIDTH * 2 - sheet.inkWidth;
-        expect(leftGap).toBeCloseTo(rightGap, 5);
+        const { frameInsetTop: top, frameInsetBottom: bottom, frameInsetLeft: left, frameInsetRight: right } =
+          sheet;
+        // 左右目标值相同 → 水平方向居中；取整余量对半分，最多差 1px
+        expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+        // 上下目标值都宽于左右。实际值会带上本轴的取整余量，
+        // 竖排的横轴格距是列宽（最大 44px），余量最多把左右抬高一格，
+        // 所以判据放宽一个格距，而不是要求严格大小。
+        const slack = Math.max(sheet.pitch, sheet.charStep);
+        expect(top + slack).toBeGreaterThan(left);
+        expect(bottom + slack).toBeGreaterThan(left);
+        // 地脚宽于天头：下沿留白比上沿多
+        expect(bottom).toBeGreaterThan(top);
+        // 正文区正好等于框内：纸面 − 四边内缩 − 框线 − 内衬
+        expect(sheet.width - left - right - FRAME_WIDTH * 2 - CONTENT_PADDING * 2).toBe(
+          sheet.inkWidth,
+        );
+        expect(sheet.height - top - bottom - FRAME_WIDTH * 2 - CONTENT_PADDING * 2).toBe(
+          sheet.inkHeight,
+        );
+      }
+    }
+  });
+
+  it('留白以纸高为基准：同一纸高下六组合的内缩差异不足一个行距', () => {
+    // 内缩不再与字号完全无关：取整余量并入两端留白，而余量取决于格距。
+    // 但波动幅度必须小于一行，否则切换字号时纸面会明显跳动。
+    for (const target of [600, 738, 981]) {
+      const sheets = new Set<string>();
+      const collected: ReturnType<typeof fitSheet>[] = [];
+      for (const layout of ['horizontal', 'vertical'] as const) {
+        for (const size of Object.values(LETTER_FONT_SIZE_PX)) {
+          const sheet = fitSheet(target, size, layout);
+          sheets.add(String(sheet.height));
+          collected.push(sheet);
+        }
+      }
+      // 纸高与字号无关
+      expect(sheets.size).toBe(1);
+      const base = collected[0];
+      for (const sheet of collected) {
+        for (const key of ['frameInsetTop', 'frameInsetBottom', 'frameInsetLeft', 'frameInsetRight'] as const) {
+          expect(Math.abs(sheet[key] - base[key])).toBeLessThan(sheet.pitch);
+        }
       }
     }
   });
@@ -158,14 +208,26 @@ describe('paginateHtml', () => {
     }
   });
 
-  it('单块超页时按每行字数切成多段，每段一行', () => {
-    // 200 字 / 20 字每行 = 10 行，超过每页 5 行 → 切成 10 段，每段恰好一行
+  it('单块超页时按整页容量切段，每页都装满行', () => {
+    // 200 字 / 20 字每行 = 10 行，每页 5 行 → 2 页，每页 100 字 5 行。
+    // 切成一页一行会让每页只剩一行正文、下面十几行界栏全空着。
     const html = `<p>${'字'.repeat(200)}</p>`;
     const pages = paginateHtml(html, 20, 5);
-    expect(pages).toHaveLength(10);
+    expect(pages).toHaveLength(2);
     for (const page of pages) {
-      expect(Array.from(page.text).length).toBeLessThanOrEqual(20);
+      expect(Array.from(page.text).length).toBeLessThanOrEqual(100);
       expect(page.html.startsWith('<p>')).toBe(true);
+      expect(page.html.endsWith('</p>')).toBe(true);
+    }
+    expect(pages.map((p) => p.text).join('')).toBe('字'.repeat(200));
+  });
+
+  it('单块超页时保留原标签属性', () => {
+    const html = `<p class="body-line" id="long-p" style="margin:0">${'字'.repeat(200)}</p>`;
+    const pages = paginateHtml(html, 20, 5);
+    expect(pages).toHaveLength(2);
+    for (const page of pages) {
+      expect(page.html.startsWith('<p class="body-line" id="long-p" style="margin:0">')).toBe(true);
       expect(page.html.endsWith('</p>')).toBe(true);
     }
     expect(pages.map((p) => p.text).join('')).toBe('字'.repeat(200));

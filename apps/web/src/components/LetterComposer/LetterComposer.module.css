@@ -2,7 +2,9 @@
  *
  * 纸张参数由 LetterComposer.tsx 内联下发：
  *   --sheet-width / --sheet-height   纸面尺寸（已取整到整数行）
- *   --sheet-pad-x / --sheet-pad-y    内容区留白
+ *   --frame-inset-top / -bottom      上下框线内缩（下略宽于上）
+ *   --frame-inset-left / -right      左右框线内缩（两侧相等）
+ *   --content-padding                框线内侧到版心的内衬（四边相同）
  *   --rule-pitch                     行距 / 列宽
  *   --rule-color                     边框与界栏线颜色
  *   --sheet-bg                       纸面底色
@@ -107,7 +109,10 @@
    * 实现方式：纸面自身只做底色，框线交给 ::before 的 inset。 */
   /* 内容从框线内侧起排：内边距 = 框线内缩 + 纸面留白 */
   /* 内容正好填满框内：内边距 = 框线内缩 + 框线宽度 */
-  padding: calc(var(--frame-inset-y) + var(--frame-width)) calc(var(--frame-inset-x) + var(--frame-width));
+  padding: calc(var(--frame-inset-top) + var(--frame-width) + var(--content-padding))
+    calc(var(--frame-inset-right) + var(--frame-width) + var(--content-padding))
+    calc(var(--frame-inset-bottom) + var(--frame-width) + var(--content-padding))
+    calc(var(--frame-inset-left) + var(--frame-width) + var(--content-padding));
   overflow: hidden;
   background-color: var(--sheet-bg);
   box-shadow:
@@ -121,7 +126,8 @@
 .paper::before {
   content: '';
   position: absolute;
-  inset: var(--frame-inset-y) var(--frame-inset-x);
+  inset: var(--frame-inset-top) var(--frame-inset-right) var(--frame-inset-bottom)
+    var(--frame-inset-left);
   border: var(--frame-width) solid var(--rule-color);
   pointer-events: none;
 }
@@ -139,10 +145,10 @@
   /* 界栏从框线内边缘起、到框线内边缘止——与框线首尾相接。
    * 真实信笺的行线是贯穿框内的，不会在框线前留一截空白。
    * 文字起点由 padding 决定（padY 是行距整数倍，落在某条线之后）。 */
-  top: calc(var(--frame-inset-y) + var(--frame-width));
-  right: calc(var(--frame-inset-x) + var(--frame-width));
+  top: calc(var(--frame-inset-top) + var(--frame-width) + var(--content-padding));
+  right: calc(var(--frame-inset-right) + var(--frame-width) + var(--content-padding));
   bottom: auto;
-  left: calc(var(--frame-inset-x) + var(--frame-width));
+  left: calc(var(--frame-inset-left) + var(--frame-width) + var(--content-padding));
   /* 只画「内部行边界」：高度 = (行数 − 1) × 行距。
    * 顶部与底部由外框自己充当边界，若从这里再画一条，
    * 会紧贴框线内侧多出一条几乎重叠的线。 */
@@ -182,7 +188,7 @@
   font-size: var(--letter-body-size);
   font-weight: var(--font-weight-bold);
   line-height: var(--rule-pitch);
-  text-align: center;
+  text-align: start;
 }
 
 .titleInput::placeholder {
@@ -213,59 +219,7 @@
   font-size: var(--letter-body-size);
   /* 行高必须等于行距，否则每行累积错位、界栏与文字对不齐 */
   line-height: var(--rule-pitch);
-  /* 两端对齐 + 字间分配：中文等宽，标点 / 半角字符宽度不一，
-   * 靠 inter-character 把差异摊到字间，至少保证每行右缘对齐。 */
-  text-align: justify;
-  text-justify: inter-character;
   color: var(--text-primary);
-  caret-color: var(--accent);
-}
-
-/*
- * 刻意不设置 :focus-visible 的 outline：
- * 正文是长文阅读区，2px 描边会把整块文字框住；光标本身已是最直接的焦点指示。
- */
-.editor:focus,
-.editor:focus-visible {
-  outline: none;
-}
-
-.editor:empty::before {
-  content: attr(data-placeholder);
-  color: var(--text-secondary);
-  pointer-events: none;
-}
-
-/* 段落零 margin：行距等于行高，任何额外 margin 都会累积错位 */
-.editor p {
-  margin: 0;
-}
-
-.editor blockquote {
-  margin: 0;
-  padding-left: var(--space-4);
-  border-left: 2px solid var(--rule-color);
-  color: var(--text-secondary);
-}
-
-.editor ul,
-.editor ol {
-  margin: 0;
-  padding-left: var(--space-6);
-}
-
-.editor ul {
-  list-style: disc;
-}
-
-.editor ol {
-  list-style: decimal;
-}
-
-.editor a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .error {
@@ -285,9 +239,9 @@
 /* 竖排界栏：竖线，间距 = 列宽 */
 :global(html[data-letter-layout='vertical']) .paper::after {
   /* 竖排自右向左排：界栏锚在右缘，与框线首尾相接 */
-  top: calc(var(--frame-inset-y) + var(--frame-width));
-  right: calc(var(--frame-inset-x) + var(--frame-width));
-  bottom: calc(var(--frame-inset-y) + var(--frame-width));
+  top: calc(var(--frame-inset-top) + var(--frame-width) + var(--content-padding));
+  right: calc(var(--frame-inset-right) + var(--frame-width) + var(--content-padding));
+  bottom: calc(var(--frame-inset-bottom) + var(--frame-width) + var(--content-padding));
   left: auto;
   /* 竖排同理：只画内部列边界，宽度 = (列数 − 1) × 列宽 */
   width: calc(var(--rule-extent) - var(--rule-pitch));
@@ -315,21 +269,12 @@
 }
 
 :global(html[data-letter-layout='vertical']) .editor {
-  writing-mode: vertical-rl;
-  overflow: hidden;
   /* 竖排沿列方向排版：宽度约束列数，高度约束每列字数。
    * 两个方向都必须取整，否则末字会被挤到下一列，累积后与界栏错位。 */
   flex: 0 0 auto;
   width: var(--editor-width);
   height: var(--editor-height);
   max-height: 100%;
-}
-
-:global(html[data-letter-layout='vertical']) .editor blockquote {
-  padding-left: 0;
-  padding-right: var(--space-3);
-  border-left: 0;
-  border-right: 2px solid var(--rule-color);
 }
 
 /* ── 编辑区翻页 ── */

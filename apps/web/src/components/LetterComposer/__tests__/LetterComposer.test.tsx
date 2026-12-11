@@ -1,9 +1,9 @@
 /**
  * LetterComposer 组件测试。
  *
- * jsdom 对 execCommand 支持不完整，因此这里只验证结构、props 契约与
- * 不依赖选区的行为（标题输入、字数展示、错误提示、插槽过滤）。
- * 富文本格式化行为由 e2e 覆盖（见 README 说明）。
+ * 输入层是隐藏 textarea，jsdom 支持 setSelectionRange 与 input 事件，
+ * 因此这里既能验证结构与 props 契约，也能验证输入、格式化、撤销三条主链路。
+ * 与真实字体度量相关的观感（界栏对齐、竖排步进）由浏览器手测覆盖。
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -71,8 +71,8 @@ describe('LetterComposer', () => {
     renderComposer({ disabled: true });
     const input = document.getElementById('letter-title') as HTMLInputElement;
     expect(input.disabled).toBe(true);
-    const editor = screen.getByRole('textbox', { name: '信件正文' });
-    expect(editor.getAttribute('contenteditable')).toBe('false');
+    const editor = screen.getByRole('textbox', { name: '信件正文' }) as HTMLTextAreaElement;
+    expect(editor.readOnly).toBe(true);
     const bold = screen.getByRole('button', { name: '加粗' }) as HTMLButtonElement;
     expect(bold.disabled).toBe(true);
   });
@@ -80,5 +80,97 @@ describe('LetterComposer', () => {
   it('字数展示不带上限（不再出现 / 5000）', () => {
     renderComposer();
     expect(document.body.textContent).not.toContain('/ 5000');
+  });
+
+  describe('输入与格式化', () => {
+    function getInput(): HTMLTextAreaElement {
+      return screen.getByRole('textbox', { name: '信件正文' }) as HTMLTextAreaElement;
+    }
+
+    function type(text: string): void {
+      const input = getInput();
+      input.value = text;
+      fireEvent.input(input);
+    }
+
+    it('输入正文后回传白名单 HTML 与纯文本', () => {
+      const props = renderComposer();
+      type('见字如面');
+
+      const payload = (props.onChange as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0];
+      expect(payload).toEqual({ html: '<p>见字如面</p>', text: '见字如面' });
+      expect(screen.getByText(/^4 字/)).toBeDefined();
+    });
+
+    it('换行分成两段，段间不产生空段', () => {
+      const props = renderComposer();
+      type('第一行\n第二行');
+
+      const payload = (props.onChange as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0];
+      expect(payload.html).toBe('<p>第一行</p><p>第二行</p>');
+    });
+
+    it('选中一段后点加粗，输出 strong 包裹', () => {
+      const props = renderComposer();
+      type('甲乙丙');
+      const input = getInput();
+      input.setSelectionRange(1, 3);
+      fireEvent.select(input);
+      fireEvent.click(screen.getByRole('button', { name: '加粗' }));
+
+      const payload = (props.onChange as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0];
+      expect(payload.html).toBe('<p>甲<strong>乙丙</strong></p>');
+      expect(screen.getByRole('button', { name: '加粗' }).getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('再点一次加粗取消格式', () => {
+      const props = renderComposer();
+      type('甲乙丙');
+      const input = getInput();
+      input.setSelectionRange(0, 3);
+      fireEvent.select(input);
+      fireEvent.click(screen.getByRole('button', { name: '加粗' }));
+      fireEvent.click(screen.getByRole('button', { name: '加粗' }));
+
+      const payload = (props.onChange as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0];
+      expect(payload.html).toBe('<p>甲乙丙</p>');
+      expect(screen.getByRole('button', { name: '加粗' }).getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('点列表按钮后每一行都变成列表项', () => {
+      const props = renderComposer();
+      type('一\n二');
+      const input = getInput();
+      input.setSelectionRange(0, 3);
+      fireEvent.select(input);
+      fireEvent.click(screen.getByRole('button', { name: '项目符号' }));
+
+      const payload = (props.onChange as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0];
+      expect(payload.html).toBe('<ul><li>一</li><li>二</li></ul>');
+    });
+
+    it('撤销回退到上一步，重做再前进', () => {
+      const props = renderComposer();
+      type('初稿');
+      const input = getInput();
+      input.setSelectionRange(0, 2);
+      fireEvent.select(input);
+      fireEvent.click(screen.getByRole('button', { name: '加粗' }));
+      expect(screen.getByRole('button', { name: '加粗' }).getAttribute('aria-pressed')).toBe('true');
+
+      fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+      const undone = (props.onChange as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0];
+      expect(undone.html).toBe('<p>初稿</p>');
+
+      fireEvent.click(screen.getByRole('button', { name: '重做' }));
+      const redone = (props.onChange as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0];
+      expect(redone.html).toBe('<p><strong>初稿</strong></p>');
+    });
+
+    it('initialHtml 挂载后写入并渲染成网格行', () => {
+      const props = renderComposer({ initialHtml: '<blockquote><p>原信</p></blockquote><p><br></p>' });
+      expect(getInput().value).toBe('原信\n');
+      expect((props.onChange as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(0);
+    });
   });
 });

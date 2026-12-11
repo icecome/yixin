@@ -22,7 +22,7 @@
       (function () {
         try {
           var font = localStorage.getItem('yixin-letter-font');
-          if (font === 'kai' || font === 'fangsong') {
+          if (font === 'kai' || font === 'fangsong' || font === 'system') {
             document.documentElement.dataset.letterFont = font;
           }
           var size = localStorage.getItem('yixin-letter-size');

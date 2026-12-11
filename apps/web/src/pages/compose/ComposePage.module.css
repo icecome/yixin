@@ -307,8 +307,9 @@
   background: var(--accent-soft);
 }
 
+/* 字号样张只表达「大小」，不吃正文字体：否则换正文字体会连带改变侧栏观感 */
 .sizeSample {
-  font-family: var(--font-letter);
+  font-family: var(--font-sans);
   line-height: 1.1;
   color: var(--text-primary);
 }
@@ -353,9 +354,10 @@
 }
 
 /* 版式示意：横排「字」正立，竖排「字」竖写 */
+/* 版式示意只表达「方向」，同样不吃正文字体 */
 .layoutSample,
 .layoutSampleVertical {
-  font-family: var(--font-letter);
+  font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.1;
   color: var(--text-primary);

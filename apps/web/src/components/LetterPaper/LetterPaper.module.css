@@ -2,7 +2,9 @@
  *
  * 纸张参数由 LetterPaper.tsx 内联下发：
  *   --sheet-width / --sheet-height   纸面尺寸（已取整到整数行）
- *   --sheet-pad-x / --sheet-pad-y    内容区留白
+ *   --frame-inset-top / -bottom      上下框线内缩（下略宽于上）
+ *   --frame-inset-left / -right      左右框线内缩（两侧相等）
+ *   --content-padding                框线内侧到版心的内衬（四边相同）
  *   --rule-pitch                     行距 / 列宽
  *   --rule-color                     边框与界栏线颜色
  *   --sheet-bg                       纸面底色
@@ -46,7 +48,10 @@
    * 实现方式：纸面自身只做底色，框线交给 ::before 的 inset。 */
   /* 内容从框线内侧起排：内边距 = 框线内缩 + 纸面留白 */
   /* 内容正好填满框内：内边距 = 框线内缩 + 框线宽度 */
-  padding: calc(var(--frame-inset-y) + var(--frame-width)) calc(var(--frame-inset-x) + var(--frame-width));
+  padding: calc(var(--frame-inset-top) + var(--frame-width) + var(--content-padding))
+    calc(var(--frame-inset-right) + var(--frame-width) + var(--content-padding))
+    calc(var(--frame-inset-bottom) + var(--frame-width) + var(--content-padding))
+    calc(var(--frame-inset-left) + var(--frame-width) + var(--content-padding));
   overflow: hidden;
   background-color: var(--sheet-bg);
   box-shadow:
@@ -60,7 +65,8 @@
 .paper::before {
   content: '';
   position: absolute;
-  inset: var(--frame-inset-y) var(--frame-inset-x);
+  inset: var(--frame-inset-top) var(--frame-inset-right) var(--frame-inset-bottom)
+    var(--frame-inset-left);
   border: var(--frame-width) solid var(--rule-color);
   pointer-events: none;
 }
@@ -78,10 +84,10 @@
   /* 界栏从框线内边缘起、到框线内边缘止——与框线首尾相接。
    * 真实信笺的行线是贯穿框内的，不会在框线前留一截空白。
    * 文字起点由 padding 决定（padY 是行距整数倍，落在某条线之后）。 */
-  top: calc(var(--frame-inset-y) + var(--frame-width));
-  right: calc(var(--frame-inset-x) + var(--frame-width));
+  top: calc(var(--frame-inset-top) + var(--frame-width) + var(--content-padding));
+  right: calc(var(--frame-inset-right) + var(--frame-width) + var(--content-padding));
   bottom: auto;
-  left: calc(var(--frame-inset-x) + var(--frame-width));
+  left: calc(var(--frame-inset-left) + var(--frame-width) + var(--content-padding));
   /* 只画「内部行边界」：高度 = (行数 − 1) × 行距。
    * 顶部与底部由外框自己充当边界，若从这里再画一条，
    * 会紧贴框线内侧多出一条几乎重叠的线。 */
@@ -113,7 +119,7 @@
   font-weight: var(--font-weight-bold);
   line-height: var(--rule-pitch);
   color: var(--text-primary);
-  text-align: center;
+  text-align: start;
 }
 
 /* ── 正文 ── */
@@ -130,6 +136,10 @@
   text-justify: inter-character;
   color: var(--text-primary);
   overflow-wrap: anywhere;
+  /* 分页按 sheet.perLine 逐字切段，浏览器断行必须与之一致：
+     默认的断行规则会在标点前留出半个字位，导致每行只放 perLine - 1 字，
+     整页因此多出一行、末行被 overflow 裁掉。anywhere 让每行严格放满 perLine 字。 */
+  line-break: anywhere;
 }
 
 /* 段落零 margin：保持与行距的节奏一致 */
@@ -203,9 +213,9 @@
 /* 最后一页的落款区：绝对定位到内容区底部，不挤占正文行 */
 .lastPage {
   position: absolute;
-  right: calc(var(--frame-inset-x) + var(--frame-width));
-  bottom: calc(var(--frame-inset-y) + var(--frame-width));
-  left: calc(var(--frame-inset-x) + var(--frame-width));
+  right: calc(var(--frame-inset-right) + var(--frame-width) + var(--content-padding));
+  bottom: calc(var(--frame-inset-bottom) + var(--frame-width) + var(--content-padding));
+  left: calc(var(--frame-inset-left) + var(--frame-width) + var(--content-padding));
   z-index: 1;
   display: flex;
   flex-direction: column;
@@ -257,9 +267,9 @@
 
 :global(html[data-letter-layout='vertical']) .paper::after {
   /* 竖排自右向左排：界栏锚在右缘，与框线首尾相接 */
-  top: calc(var(--frame-inset-y) + var(--frame-width));
-  right: calc(var(--frame-inset-x) + var(--frame-width));
-  bottom: calc(var(--frame-inset-y) + var(--frame-width));
+  top: calc(var(--frame-inset-top) + var(--frame-width) + var(--content-padding));
+  right: calc(var(--frame-inset-right) + var(--frame-width) + var(--content-padding));
+  bottom: calc(var(--frame-inset-bottom) + var(--frame-width) + var(--content-padding));
   left: auto;
   /* 竖排同理：只画内部列边界，宽度 = (列数 − 1) × 列宽 */
   width: calc(var(--rule-extent) - var(--rule-pitch));
@@ -308,10 +318,10 @@
 }
 
 :global(html[data-letter-layout='vertical']) .lastPage {
-  top: calc(var(--frame-inset-y) + var(--frame-width));
+  top: calc(var(--frame-inset-top) + var(--frame-width) + var(--content-padding));
   right: auto;
-  bottom: calc(var(--frame-inset-y) + var(--frame-width));
-  left: calc(var(--frame-inset-x) + var(--frame-width));
+  bottom: calc(var(--frame-inset-bottom) + var(--frame-width) + var(--content-padding));
+  left: calc(var(--frame-inset-left) + var(--frame-width) + var(--content-padding));
   width: auto;
   writing-mode: vertical-rl;
 }

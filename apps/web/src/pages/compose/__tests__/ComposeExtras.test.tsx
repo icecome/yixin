@@ -220,13 +220,14 @@ describe('写信页 · 正文字体', () => {
     expect(window.localStorage.getItem('yixin-letter-font')).toBe('fangsong');
   });
 
-  it('切到系统默认后移除属性', async () => {
+  it('切到系统默认后写入 system 属性（移除属性会回落到楷体）', async () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
     fireEvent.click(screen.getByLabelText(/系统默认/));
 
-    await waitFor(() => expect(document.documentElement.getAttribute('data-letter-font')).toBeNull());
+    await waitFor(() => expect(document.documentElement.getAttribute('data-letter-font')).toBe('system'));
+    expect(window.localStorage.getItem('yixin-letter-font')).toBe('system');
   });
 });
 
@@ -353,15 +354,17 @@ describe('写信页 · 预览', () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    const editor = document.querySelector('[contenteditable="true"]') as HTMLElement;
-    editor.innerHTML = '<p>不该丢的正文</p>';
-    fireEvent.input(editor);
+    // 输入层是隐藏 textarea：文本写进去后派发 input，内核据此更新文档与 HTML
+    const input = screen.getByRole('textbox', { name: '信件正文' }) as HTMLTextAreaElement;
+    fireEvent.input(input, { target: { value: '不该丢的正文' } });
 
     fireEvent.click(screen.getByRole('tab', { name: '预览' }));
+    expect(screen.getAllByText(/不该丢的正文/).length).toBeGreaterThan(0);
+
     fireEvent.click(screen.getByRole('tab', { name: '写作' }));
 
-    const editorAfter = document.querySelector('[contenteditable="true"]') as HTMLElement;
-    expect(editorAfter.innerHTML).toContain('不该丢的正文');
+    const inputAfter = screen.getByRole('textbox', { name: '信件正文' }) as HTMLTextAreaElement;
+    expect(inputAfter.value).toContain('不该丢的正文');
   });
 
   it('预览展示落款与日期', () => {

@@ -1,0 +1,210 @@
+/* GridEditor：自绘等宽网格
+ *
+ * 尺寸全部来自 LetterComposer 在 .paper 上内联下发的变量：
+ *   --editor-width / --editor-height   可视区（= 一页）
+ *   --rule-pitch                       行距 / 列宽
+ *   --char-step                        单字步进
+ *   --rule-color / --letter-body-size / --text-primary
+ *
+ * 光标与选区是绝对定位的独立元素，位置由 JS 按格子换算，
+ * 因此永远与字格对齐；隐藏 textarea 只承接输入，不参与排版。
+ */
+
+/* 外层不滚动：隐藏 textarea 放在这一层，
+ * 否则浏览器为「让焦点输入框可见」会把 .scroller 的翻页位移重置回 0。 */
+.frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.scroller {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+
+.scroller::-webkit-scrollbar {
+  display: none;
+}
+
+/* 竖排从右往左排，滚动位置为负 */
+.scroller[data-layout='vertical'] {
+  direction: rtl;
+}
+
+.grid {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  font-family: var(--font-letter);
+  font-size: var(--letter-body-size);
+  color: var(--text-primary);
+}
+
+.scroller[data-layout='vertical'] .grid {
+  flex-direction: row;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.scroller[data-layout='vertical'] .row {
+  flex-direction: column;
+}
+
+.cell {
+  display: inline-block;
+  flex: 0 0 auto;
+  text-align: center;
+  white-space: pre;
+}
+
+/* 竖排逐格渲染时格子本身不是竖排上下文，浏览器不会自动换竖排字形，
+ * 括号、书名号、句读会停留在横排形态。开启 OpenType vert 特性让字体
+ * 自己给出竖排字形（三款字体均提供），无需 writing-mode 与字形映射表。 */
+.scroller[data-layout='vertical'] .cell {
+  font-feature-settings: 'vert' 1;
+}
+
+.segment {
+  display: contents;
+}
+
+.bold {
+  font-weight: 700;
+}
+
+.italic {
+  font-style: italic;
+}
+
+.underline {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* 列表标记画在行首的行距留白里：行高是字号的 1.9 倍，
+ * 字形只占中间一半，上方有足够空白容纳上标，不占字格、不挤正文。 */
+.marker {
+  position: absolute;
+  top: 0.04em;
+  left: 0;
+  font-size: 0.62em;
+  line-height: 1;
+  color: var(--rule-color);
+  pointer-events: none;
+}
+
+.scroller[data-layout='vertical'] .marker {
+  top: 0;
+  left: auto;
+  right: 0.04em;
+}
+
+/* 引用块：整行降为次要色，并在行首留一条 2px 竖线 */
+.row[data-type='quote'] {
+  color: var(--text-secondary);
+}
+
+.row[data-type='quote']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--rule-color);
+  pointer-events: none;
+}
+
+.scroller[data-layout='vertical'] .row[data-type='quote']::before {
+  left: auto;
+  right: 0;
+  top: 0;
+  bottom: auto;
+  width: 100%;
+  height: 2px;
+}
+
+.selection {
+  position: absolute;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  pointer-events: none;
+}
+
+.caret {
+  position: absolute;
+  background: var(--accent);
+  pointer-events: none;
+  animation: blink 1.06s step-end infinite;
+}
+
+.caret[data-disabled='true'] {
+  display: none;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.placeholder {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.scroller[data-layout='vertical'] .placeholder {
+  left: auto;
+  right: 0;
+}
+
+/* 隐藏输入层：承接打字、输入法、粘贴与键盘导航，本身不可见也不可点，
+ * 指针事件由网格层换算成文本偏移后再把焦点交过来。 */
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  opacity: 0;
+  color: transparent;
+  background: transparent;
+  font: inherit;
+  pointer-events: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-all;
+  caret-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret {
+    animation: none;
+  }
+}

@@ -70,12 +70,8 @@ async function ensureFontCss(font: LetterFont): Promise<void> {
 
 /** 把字体写到 html 属性，并按需加载对应的 @font-face。 */
 function applyLetterFont(font: LetterFont): void {
-  const root = document.documentElement;
-  if (font === 'system') {
-    root.removeAttribute('data-letter-font');
-    return;
-  }
-  root.setAttribute('data-letter-font', font);
+  // 三档都写属性：system 也必须有显式分支，移除属性会回落到楷体默认值
+  document.documentElement.setAttribute('data-letter-font', font);
   void ensureFontCss(font);
 }
 
