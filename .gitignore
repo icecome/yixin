@@ -1,6 +1,10 @@
 node_modules
 dist
 coverage
+# tsc 构建产物（apps/web/dist-types），可从源码重建
+dist-types
+# tsc 增量构建信息，可从源码重建
+*.tsbuildinfo
 *.db
 *.db-journal
 *.db-wal
@@ -10,5 +14,7 @@ coverage
 *.log
 .DS_Store
 .vitest
+# 附件服务的落盘目录（ATTACHMENT_DIR 默认值），运行时产物
+apps/api/uploads
 # e2e / 脚手架过程产生的临时目录
 .e2e-tmp-*
