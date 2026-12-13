@@ -11,7 +11,7 @@
  * 因此第 N 行文字永远落在第 N 条界栏里。
  *
  * ═══ 为什么正文不会超出界栏 ═══
- * 分页容量由 textGrid 给出（可用行数 × 每行字数），标题占一行时首页少一行。
+ * 分页容量由 textGrid 给出（可用行数 × 每行字数），版心已不含标题带。
  * 超长块按字符切分并包回同名标签，所以每页正文严格不超过可用行数。
  */
 import { useMemo, useState } from 'react';
@@ -20,23 +20,30 @@ import type { LetterAttachmentView } from '@chisu/shared-types';
 
 import { formatFullDateTime } from '../../lib/format';
 import {
+  DEFAULT_GAP_RATIO,
   DEFAULT_PAPER_ID,
   fitSheet,
+  FRAME_GAP,
+  FRAME_INNER,
+  FRAME_WIDTH,
   getPaper,
-  LETTER_FONT_SIZE_PX,
+  RULE_WIDTH,
+  ruleExtentOf,
   type LetterLayout,
   type PaperSize,
   type Sheet,
 } from '../../lib/paper-preset';
-import { CONTENT_PADDING, FRAME_WIDTH } from '../../lib/paper-preset';
 import { paginateLetter } from '../../lib/paginate';
 import { useSheetSize } from '../../features/letter-font/use-sheet-size';
 import { useCharAdvance } from '../../features/letter-font/use-char-advance';
+import {
+  DEFAULT_COLUMN_COUNT,
+  type ColumnCount,
+} from '../../features/letter-font/use-column-count';
 import type { LetterSize } from '../../features/letter-font/use-letter-size';
 import styles from './LetterPaper.module.css';
 
 export interface LetterPaperProps {
-  title: string;
   contentHtml: string;
   contentText: string;
   /** 落款；空则不渲染该行 */
@@ -51,6 +58,10 @@ export interface LetterPaperProps {
   letterSize: LetterSize;
   /** 当前版式，决定书写方向 */
   letterLayout: LetterLayout;
+  /** 竖排列数：8 列疏朗 / 10 列细密；横排忽略 */
+  columnCount?: ColumnCount;
+  /** 字距（相对字号的比例）：必须与写作视图一致，否则预览与编辑的字距不同 */
+  letterGap?: number;
   /** 纸张颜色预设 id */
   paperId?: string;
   /**
@@ -63,7 +74,6 @@ export interface LetterPaperProps {
 }
 
 export function LetterPaper({
-  title,
   contentHtml,
   contentText,
   signature,
@@ -72,13 +82,15 @@ export function LetterPaper({
   attachments = [],
   letterSize,
   letterLayout,
+  columnCount = DEFAULT_COLUMN_COUNT,
+  letterGap = DEFAULT_GAP_RATIO,
   paperId,
   size,
 }: LetterPaperProps) {
   const [pageIndex, setPageIndex] = useState(0);
 
   const paper = getPaper(paperId ?? DEFAULT_PAPER_ID);
-  const bodyPx = LETTER_FONT_SIZE_PX[letterSize];
+  const bodyPx = letterSize;
 
   // 一个汉字的实际步进：横排 = 字号；竖排由字体竖排度量决定
   const charAdvance = useCharAdvance(bodyPx, letterLayout, 'var(--font-letter)');
@@ -88,16 +100,23 @@ export function LetterPaper({
 
   // 与写作页同一套规格：纸高取整到整数行，行距由字号决定
   const sheet: Sheet = useMemo(() => {
-    // 与写作页同源：只用高度推导，保证行数整除、分页与界栏对齐
-    if (size === undefined) return measured.sheet;
-    return fitSheet(size.height, bodyPx, letterLayout, charAdvance);
-  }, [size, measured.sheet, bodyPx, letterLayout, charAdvance]);
+    // 与写作页同源：只用高度推导，保证行数整除、分页与界栏对齐。
+    // 列数只影响竖排；从同一高度重建，写作与预览始终是同一张纸。
+    return fitSheet(
+      size?.height ?? measured.sheet.height,
+      bodyPx,
+      letterLayout,
+      charAdvance,
+      columnCount,
+      paper.frame,
+      letterGap,
+    );
+  }, [size, measured.sheet.height, bodyPx, letterLayout, charAdvance, columnCount, paper.frame, letterGap]);
 
-  const hasTitle = title.trim().length > 0;
-
+  // 标题不在纸面渲染，版心与界栏从纸面四边留白内缘起算。
   const pages = useMemo(
-    () => paginateLetter(contentHtml, contentText, sheet, hasTitle),
-    [contentHtml, contentText, sheet, hasTitle],
+    () => paginateLetter(contentHtml, contentText, sheet),
+    [contentHtml, contentText, sheet],
   );
 
   // 内容变短后页码可能越界，钳制到最后一页
@@ -110,36 +129,67 @@ export function LetterPaper({
     '--sheet-width': `${sheet.width}px`,
     '--sheet-height': `${sheet.height}px`,
     '--rule-pitch': `${sheet.pitch}px`,
-    // 行边界线：从内容区顶端起每 pitch 一条，共 lines + 1 条（+1px 让末线不被裁）
-    '--rule-extent': `${sheet.lines * sheet.pitch + 1}px`,
-    // 正文区取整行 / 整列：有标题时标题占 1 行（1 列）。
-    // 界栏线已覆盖标题行，因此正文区高度 = 可用行数 × 行距。
-    // 正文区填满框内，只扣掉标题占的那一行 / 一列
-    '--body-height': `${letterLayout === 'vertical' ? sheet.inkHeight : sheet.inkHeight - (hasTitle ? sheet.pitch : 0)}px`,
-    '--body-width': `${letterLayout === 'vertical' ? sheet.inkWidth - (hasTitle ? sheet.pitch : 0) : sheet.inkWidth}px`,
-    // 框线内缩：纸边到框线的距离，界栏与文字都从框线内侧起算。
-    // 四边各自独立：上下宽、左右窄，且下略宽于上（信笺版心惯例）
+    // 界栏只画内部 N−1 条，末边界交给框线，避免末线与外框 / 内框紧贴多一条线
+    '--rule-extent': `${ruleExtentOf(sheet)}px`,
+    // 正文区取整行 / 整列：inkHeight / inkWidth 已是纯版心，不再扣标题带。
+    '--body-height': `${sheet.inkHeight}px`,
+    '--body-width': `${sheet.inkWidth}px`,
+    // 与写作视图同名的一整套契约变量（editor 别名供渲染层统一消费）
+    '--editor-height': `${sheet.inkHeight}px`,
+    '--editor-width': `${sheet.inkWidth}px`,
+    // 框线内缩：纸边到框线的距离，四边恒等（旧四边变量保留兼容）
+    '--frame-inset': `${sheet.gutter}px`,
     '--frame-inset-top': `${sheet.frameInsetTop}px`,
     '--frame-inset-bottom': `${sheet.frameInsetBottom}px`,
     '--frame-inset-left': `${sheet.frameInsetLeft}px`,
     '--frame-inset-right': `${sheet.frameInsetRight}px`,
+    // 几何预算按单线框算；双线框在 ::before 内部自行容纳，不挤压正文
+    '--frame-band': `${sheet.frameBand}px`,
     // 外框比界栏粗：信笺的框线总是比内线醒目
     '--frame-width': `${FRAME_WIDTH}px`,
-    // 框线内侧到版心的内衬：文字与界栏都不贴框线
-    '--content-padding': `${CONTENT_PADDING}px`,
-    // 每字步进：由框内宽度 / 每行字数算出，保证每字等宽
+    // 双线内框宽 / 粗细框间隙 / 内部界栏线宽：与几何内核同口径下发
+    '--frame-inner': `${FRAME_INNER}px`,
+    '--frame-gap': `${FRAME_GAP}px`,
+    '--rule-width': `${RULE_WIDTH}px`,
+    // 版心内衬恒为 0：界栏网格原点贴住框内缘，首末行 / 列与中间等距
+    '--content-padding': `${sheet.contentPadding}px`,
+    // 版心居中偏移（沿书写轴）：pitch 量化后的余量均分到两端。
+    // 只作用于书写轴的垂直方向，不影响每行字数；
+    // 正文（.editor 的 justify-content: center）与界栏（background-position）
+    // 各自消费同一个值，两者始终对齐。
+    '--content-offset': `${sheet.contentOffset}px`,
+    // 正方形字格：边长 = charStep，字在格内居中，光标完整覆盖一格
+    '--cell-size': `${sheet.cellSize}px`,
+    // 每字步进（= 字格边长）：由有效跨度 / 格数精确等分
     '--char-step': `${sheet.charStep}px`,
+    // 字距补偿（横竖排统一）：charStep − 实测字宽，加到 letter-spacing
+    '--letter-spacing': `${sheet.letterSpacing}px`,
+    // 首字在字格内的居中偏移：letterSpacing / 2
+    '--cell-lead': `${sheet.cellLead}px`,
+    // 版心边缘到首字格的留白：首末字不贴框线
+    '--edge-pad': `${sheet.edgePad}px`,
+    // 实测字宽
+    '--char-advance': `${charAdvance}px`,
+    // 兼容旧字段：竖排字距 = 新字距补偿
+    '--vertical-letter-spacing': `${sheet.verticalLetterSpacing}px`,
     '--rule-color': paper.tint,
     '--sheet-bg': paper.bgColor,
     '--letter-body-size': `${bodyPx}px`,
+    // 墨色可由纸张预设覆盖（深色纸需要浅色字）；默认近黑。
+    // 不用主题前景色：暗色主题下纸面仍是浅色，主题色会变成浅字浅纸。
+    '--letter-ink': paper.ink ?? '#1a1a1a',
   } as React.CSSProperties;
 
   return (
     <div className={styles.frame}>
       <div className={styles.slot} ref={measured.slotRef}>
-      <article className={styles.paper} style={sheetStyle} data-layout={letterLayout} data-frame={paper.frame}>
-        {isFirst && hasTitle ? <h2 className={styles.title}>{title}</h2> : null}
-
+      <article
+      className={styles.paper}
+      style={sheetStyle}
+      data-layout={letterLayout}
+      data-frame={paper.frame}
+      data-pattern={paper.pattern ?? 'ruled'}
+    >
         {current.html.length > 0 ? (
           // 分页片段来自服务端清洗后的 HTML，或写信页网格内核输出的白名单 HTML
           <div className={styles.body} dangerouslySetInnerHTML={{ __html: current.html }} />

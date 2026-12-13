@@ -16,6 +16,16 @@
   padding: 0 var(--space-6);
   background: var(--bg-paper);
   border-bottom: 1px solid var(--border);
+  /* 顶栏永不换行：浏览器放大后横向空间不足时，整条顶栏横向滚动，
+   * 而不是把「暗色」「身份」压成竖排单字——那正是 250% 下顶栏
+   * 看起来「被挤烂」的原因。 */
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.header::-webkit-scrollbar {
+  display: none;
 }
 
 .brand {
@@ -25,6 +35,9 @@
   min-height: var(--touch-target);
   color: var(--text-primary);
   text-decoration: none;
+  /* 品牌区不参与收缩：放大后它被压窄会把 YIXIN 折成两行 */
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .brandMark {
@@ -60,6 +73,9 @@
   align-items: center;
   gap: var(--space-2);
   flex: 1;
+  /* 导航项不换行、不压缩：放大后宁可整条顶栏横向滚动 */
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .navLink {
@@ -69,6 +85,8 @@
   font-size: var(--font-size-md);
   font-weight: 600;
   text-decoration: none;
+  flex-shrink: 0;
+  white-space: nowrap;
   transition: color 160ms var(--ease-slow), background-color 160ms var(--ease-slow);
 }
 
@@ -86,6 +104,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .themeButton {
@@ -98,6 +118,8 @@
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
   cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* 视觉 36px，命中区扩到 44x44 */
@@ -129,32 +151,48 @@
  * 在 Windows 与 macOS 上分别偏出几像素，横向出现滚动条。
  */
 /*
- * 整屏页面骨架：主内容区吃满剩余高度，页面本身不滚动。
+ * 整屏页面骨架：主内容区吃满剩余高度。
  * 写信页靠它把「一屏一页信纸」变成纯 CSS 事实，不再用 JS 反复测高。
+ *
+ * ═══ 为什么是 min-height 而不是 height ═══
+ * 旧实现写 height:100vh + overflow:hidden，等于「永远只有一屏，多出来的
+ * 一律裁掉」。浏览器放大到 250% 时视口只剩 432×280，顶栏 / 标题 / 工具栏
+ * 这些固定 CSS 像素的装饰就把高度吃光了，纸张槽位实测为 0 —— 纸张被压到
+ * 兜底尺寸后再被裁掉，用户看到的就是「整页被挤压成一张变形的纸」。
+ *
+ * 参考站点的行为相反：纸保持可读尺寸，装不下就让页面滚动。
+ * 因此这里改成 min-height（至少一屏，装不下则被内容撑高）+ 不裁切，
+ * 由文档自然产生纵向滚动条。
  */
 .shellFill {
-  /* 锁死一屏：整屏页面（写信页）不滚动，纸张按剩余高度定尺寸。
-   * 页脚在 fill 模式不渲染，等于被推到视口之外——用户要的正是这个效果。 */
-  height: 100vh;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
   background: transparent;
 }
 
 .mainFill {
-  /* 固定为「视口 − 顶栏」：页面内部据此分配高度。
-   * 用 height 而不是 min-height —— min-height 会被内容撑破，
-   * 纸张就跟着无限长高，分页器被顶到视口外。
-   * box-sizing: border-box 让内边距算进这个高度，页面总高才恰好等于视口。 */
+  /*
+   * 高度固定为「视口 − 顶栏」，但**不裁切**（不写 overflow:hidden）。
+   *
+   * 为什么必须是固定高度而不是 min-height：页面内部要按「一屏」分配高度，
+   * 侧栏才能在自己那一行里滚动。用 min-height 时高度由内容决定，侧栏表单
+   * （1280×720 下实测 675px）会把整行撑高、页面莫名出现滚动条，
+   * 而纸张列也被一起拉长。
+   *
+   * 为什么不能裁切：浏览器放大到 250% 时纸张需要的最小高度（400+）超过
+   * 一屏剩余空间，内容会溢出这个盒子——overflow 保持 visible，溢出部分
+   * 自然撑出文档滚动区，用户滚动即可看全整张纸，而不是被裁掉。
+   */
   box-sizing: border-box;
   height: calc(100vh - 64px);
-  /* min-height: 0 是关键：flex 项默认 min-height:auto，
-   * 内容一旦比容器高，主区就会被撑开、页脚重新回到视口内。 */
+  /* min-height:0 必须显式写：flex 项默认 min-height:auto，
+   * 内容比 656 高时它会把主区顶到 788，页面就多出一条滚动条
+   * （实测 1280×720 下 docH 852）。写 0 后主区严格等于一屏，
+   * 内部各行按可用高度分配，侧栏在自己那一行里滚动。 */
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
   /* 垂直内边距收到 12：整屏页面的高度全部让给纸张与翻页器 */
   padding: var(--space-3) var(--space-6);
 }

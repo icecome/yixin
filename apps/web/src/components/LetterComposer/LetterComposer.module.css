@@ -1,19 +1,20 @@
 /* LetterComposer：写作视图
  *
  * 纸张参数由 LetterComposer.tsx 内联下发：
- *   --sheet-width / --sheet-height   纸面尺寸（已取整到整数行）
- *   --frame-inset-top / -bottom      上下框线内缩（下略宽于上）
- *   --frame-inset-left / -right      左右框线内缩（两侧相等）
+ *   --sheet-width / --sheet-height   纸面尺寸（只由目标高度决定）
+ *   --frame-inset                    纸边到框线的距离（四边恒等）
+ *   --frame-band / --frame-width     框线带宽 / 外框粗线宽
  *   --content-padding                框线内侧到版心的内衬（四边相同）
- *   --rule-pitch                     行距 / 列宽
- *   --rule-color                     边框与界栏线颜色
- *   --sheet-bg                       纸面底色
- *   --letter-body-size               正文字号
+ *   --rule-pitch / --rule-extent     精确格距 / 界栏总长
+ *   --char-step / --char-advance     每字步进 / 实测字宽
+ *   --vertical-letter-spacing        竖排字距补偿（横排为 0）
+ *   --rule-color / --sheet-bg        界栏色 / 纸面底色
+ *   --letter-body-size / --letter-ink 正文字号 / 固定墨色
  *
- * ═══ 界栏为什么不会切到字 ═══
- * 纸高 = 上下留白 + 行数 × 行距，正文 line-height 严格等于行距，
- * 界栏线画在每行行距的末 1px。第 N 行文字落在第 N 个行距区间内，
- * 线永远在行的下边界，不会压在字形上。
+ * ═══ 双线框与界栏怎么接 ═══
+ * ::before 只画外粗框；::after 画内细框（双线时）并兼任界栏背景。
+ * 界栏从内框内缘 + 内衬处起画，不进入粗细线之间 3px 的纸色间隙；
+ * 末条界栏与内框内缘相接，正文行高严格等于格距，文字不会被线压住。
  */
 
 .shell {
@@ -21,19 +22,72 @@
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-  min-height: 0;
-  /* 写作视图整体吃满列高，纸张槽位才能在 flex 里拿到确定高度 */
-  height: 100%;
+  /* min-height 而不是 height：纸张是内容，装不下时要能把它撑高。
+   * 旧版写 height:100%，浏览器放大后可用高度不够，纸张溢出槽位、
+   * 被翻页器压住——正是用户看到的「整页挤压」。 */
+  min-height: 100%;
 }
 
-.toolbar {
+/* 纸张行：左侧纵向工具栏 + 右侧「纸 + 翻页器」。
+ *
+ * 工具栏用绝对定位、stage 用 padding-left 预留同样宽度：
+ *   slot.clientWidth 是 use-sheet-size 用来反推纸张宽度的上限，
+ *   若工具栏参与 flex 布局，stack 会被挤窄，但 slot.clientWidth 不变，
+ *   纸张就会按「未扣除工具栏」的宽度去算，实测 820px 视口下纸宽 738
+ *   超出可用空间 32px。改成预留后 stack 的真实宽度就是扣掉工具栏的值。
+ */
+/* 纸张行。
+ *
+ * padding-left 预留工具栏宽度：工具栏是绝对定位的，不占布局空间，
+ * 若不留这段内边距，纸张会占满整行、工具栏被挤到视口外（实测 820px
+ * 视口下工具栏 x = -10）。
+ * 留出后 slot 的 clientWidth 已经是扣掉工具栏的可用宽度，
+ * use-sheet-size 据此反推的纸宽不会溢出。
+ */
+.stage {
   display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  /* 工具栏宽 42 + 间隙 8 */
+  padding-left: 50px;
+}
+
+/* 纸张与翻页器的纵向堆叠。
+ *
+ * 宽度由内容（纸张）决定、不写 100%：slot 是 flex + justify-content:center，
+ * 若 stack 撑满 slot 宽度，居中就退化成「纸靠左、右侧留白」。
+ * 让 stack 收缩到纸宽后，slot 的居中才真正作用于「纸 + 翻页器」这一组。 */
+.stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   gap: var(--space-1);
-  flex-wrap: wrap;
-  flex-shrink: 0;
-  min-height: 44px;
-  padding: var(--space-1) var(--space-2);
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+/* ── 工具栏：纸张左侧的纵向导轨 ──
+ *
+ * 横排在纸张顶部会吃掉 44px 高度；纸张高度由槽位可用高度决定，
+ * 工具栏每高一像素纸就矮一像素。改成竖导轨后高度不再被占用。
+ *
+ * align-self: flex-start + 固定宽度：导轨只到工具栏自身高度，
+ * 不跟着纸张拉伸，视觉上是「贴在纸左边的工具条」而不是一整条边栏。
+ */
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  position: absolute;
+  top: 0;
+  /* 贴在纸张左缘之外：纸宽 + 间隙 */
+  right: calc(100% + var(--space-2));
+  width: 42px;
+  padding: var(--space-1) 2px;
   background: var(--bg-subtle);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -87,13 +141,25 @@
   height: 18px;
 }
 
-/* ── 纸张槽位：吃满剩余高度，纸张高度由它决定 ── */
+/* ── 纸张槽位 ──
+ *
+ * 它同时承担两件事：
+ *   1) 提供「纸张可用宽度」的上限（use-sheet-size 读 clientWidth）
+ *   2) 横向铺满、内部居中，让「导轨 + 纸」这组整体居中
+ *
+ * 必须 width:100% 且 flex: 0 0 auto：
+ *   flex:1 会让槽位去「猜」可用高度，父级高度又取决于两列里更高的那个，
+ *   整行被撑高、页面出现滚动条；
+ *   若让它收缩到内容宽度，clientWidth 会随纸张变大而变大，形成
+ *   「纸大 → 上限大 → 纸更大」的自我放大循环。
+ */
 .slot {
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
   display: flex;
-  align-items: flex-start;
   justify-content: center;
+  align-items: flex-start;
 }
 
 /* ── 纸面：边框 + 界栏线 ── */
@@ -101,18 +167,31 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  /* 版心居中：pitch 量化后的余量均分到书写轴两端（见 contentOffset）。
+   * 界栏用 --rule-axis-start 同步平移同一个偏移量，两者始终对齐。
+   * 必须与 contentOffset 的「折半」保持一致：一边居中一边不居中，
+   * 正文与界栏就会朝相反方向偏移，整列 / 整行错开。 */
+  justify-content: center;
+  align-items: center;
   box-sizing: border-box;
   width: var(--sheet-width);
   height: var(--sheet-height);
   /* 框线内缩：纸边留一圈白，框线画在纸上而不是裁切边缘——
    * 真实信笺的框线从不在纸边，印刷也要留白边。
-   * 实现方式：纸面自身只做底色，框线交给 ::before 的 inset。 */
-  /* 内容从框线内侧起排：内边距 = 框线内缩 + 纸面留白 */
-  /* 内容正好填满框内：内边距 = 框线内缩 + 框线宽度 */
-  padding: calc(var(--frame-inset-top) + var(--frame-width) + var(--content-padding))
-    calc(var(--frame-inset-right) + var(--frame-width) + var(--content-padding))
-    calc(var(--frame-inset-bottom) + var(--frame-width) + var(--content-padding))
-    calc(var(--frame-inset-left) + var(--frame-width) + var(--content-padding));
+   * 内容从框线内侧 + 内衬起排；不再有标题带，版心就是纯正文网格。 */
+  padding: calc(var(--frame-inset) + var(--frame-band) + var(--content-padding));
+  /* 界栏沿书写轴的起点：相对 ::after 外缘的偏移。
+   * 单线：::after 外缘恰好就是外粗框内缘，补 0 即可让界栏网格原点贴住框内缘，
+   *       首格 / 末格才与中间格距严格相等（任何正偏移都会把首格撑大）。 */
+  /* 界栏沿书写轴的起点 = 版心居中偏移。
+   * pitch 量化后 格数 × pitch 小于框内缘跨度，余量均分到两端；
+   * 界栏必须跟着正文一起平移，否则文字与线错开。 */
+  --rule-axis-start: var(--content-offset, 0px);
+  /* 双线内框与界栏线宽：与内核 FRAME_INNER / RULE_WIDTH 同口径。
+   * 取整数内框宽，避免 DPR=1 下 1.5px 被舍入成 1px 造成界栏末线与内框错位。 */
+  --frame-inner: 2px;
+  --frame-gap: 6px;
+  --rule-width: 2px;
   overflow: hidden;
   background-color: var(--sheet-bg);
   box-shadow:
@@ -120,87 +199,64 @@
     0 10px 28px color-mix(in srgb, #000 10%, transparent);
 }
 
-/* 外框：内缩一圈，不与纸边重合。
- * 外框比界栏粗（信笺惯例），并与界栏线首尾相接——参考项目的做法。
- * 双线：外框内侧再加一条细线，间距 4px。 */
+/* 外粗框：只画一圈粗线，不与纸边重合。 */
 .paper::before {
   content: '';
   position: absolute;
-  inset: var(--frame-inset-top) var(--frame-inset-right) var(--frame-inset-bottom)
-    var(--frame-inset-left);
+  inset: var(--frame-inset);
   border: var(--frame-width) solid var(--rule-color);
+  box-shadow: none;
+  z-index: 0;
   pointer-events: none;
 }
 
-.paper[data-frame='double']::before {
-  box-shadow: inset 0 0 0 1px var(--rule-color);
-  outline: 1px solid var(--rule-color);
-  outline-offset: 4px;
-}
-
-/* 界栏：横排画横线，间距 = 行距，线落在每行行距的末 1px */
+/* 内细框 + 界栏：背景画到边框下方，界栏端点直接接到细线上；
+ * 粗细框之间留 6px 纸色间隙，界栏不进入这段间隙。 */
 .paper::after {
   content: '';
   position: absolute;
-  /* 界栏从框线内边缘起、到框线内边缘止——与框线首尾相接。
-   * 真实信笺的行线是贯穿框内的，不会在框线前留一截空白。
-   * 文字起点由 padding 决定（padY 是行距整数倍，落在某条线之后）。 */
-  top: calc(var(--frame-inset-top) + var(--frame-width) + var(--content-padding));
-  right: calc(var(--frame-inset-right) + var(--frame-width) + var(--content-padding));
-  bottom: auto;
-  left: calc(var(--frame-inset-left) + var(--frame-width) + var(--content-padding));
-  /* 只画「内部行边界」：高度 = (行数 − 1) × 行距。
-   * 顶部与底部由外框自己充当边界，若从这里再画一条，
-   * 会紧贴框线内侧多出一条几乎重叠的线。 */
-  height: calc(var(--rule-extent) - var(--rule-pitch));
-  pointer-events: none;
+  inset: calc(var(--frame-inset) + var(--frame-width));
+  border: 0;
+  box-sizing: border-box;
+  background-origin: border-box;
+  background-clip: border-box;
+  background-repeat: no-repeat;
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0,
-    transparent calc(var(--rule-pitch) - 1px),
-    var(--rule-color) calc(var(--rule-pitch) - 1px),
-    var(--rule-color) var(--rule-pitch)
+    transparent calc(var(--rule-pitch) - var(--rule-width)),
+    color-mix(in srgb, var(--rule-color) 72%, transparent) calc(var(--rule-pitch) - var(--rule-width)),
+    color-mix(in srgb, var(--rule-color) 72%, transparent) var(--rule-pitch)
   );
-  opacity: 0.55;
+  /* 横向铺满内框，纵向只覆盖版心 + 1px（末线不被裁） */
+  background-size: 100% var(--rule-extent);
+  background-position: 0 var(--rule-axis-start);
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* 双线：细线画在距外粗框 6px 处（4px 外线 + 6px 间隙），内框宽 1px。
+ * 界栏原点 = 内框内缘 = frame-inset + 4 + 6 + 1 = frame-inset + 11，
+ * 与 frameBandFor('double') 完全一致，界栏末线紧贴内框，不再多出一条线。 */
+.paper[data-frame='double'] {
+  --rule-axis-start: calc(var(--content-padding) + var(--frame-inner) + var(--content-offset, 0px));
+}
+
+.paper[data-frame='double']::after {
+  inset: calc(var(--frame-inset) + var(--frame-width) + var(--frame-gap));
+  border: var(--frame-inner) solid var(--rule-color);
+}
+
+/* 无框：不画外框与内框，只留界栏（点阵 / 无格纸用） */
+.paper[data-frame='none']::before,
+.paper[data-frame='none']::after {
+  border: 0;
 }
 
 /* 内容层叠在界栏之上 */
 .paper > * {
   position: relative;
   z-index: 1;
-}
-
-/* ── 标题：占第一行（竖排为右起首列） ── */
-.titleWrap {
-  flex-shrink: 0;
-  height: var(--rule-pitch);
-  display: flex;
-  align-items: center;
-}
-
-.titleInput {
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font-family: var(--font-letter);
-  font-size: var(--letter-body-size);
-  font-weight: var(--font-weight-bold);
-  line-height: var(--rule-pitch);
-  text-align: start;
-}
-
-.titleInput::placeholder {
-  color: var(--text-secondary);
-  font-weight: 400;
-}
-
-/* 标题的焦点指示：只用底色微亮，不画边框 */
-.titleInput:focus,
-.titleInput:focus-visible {
-  outline: none;
-  background: color-mix(in srgb, var(--rule-color) 8%, transparent);
 }
 
 /* ── 正文编辑区 ── */
@@ -212,14 +268,18 @@
   width: var(--editor-width);
   height: var(--editor-height);
   min-height: 0;
+  /* box-sizing 必须是 border-box：edgePad 是版心内侧的留白，
+   * 不能把 .editor 撑出纸面；.grid 原点落在首字格左上角。 */
+  box-sizing: border-box;
   /* 一页就是一页：禁掉用户滚动，翻页由按钮按行距整数倍控制 */
   overflow: hidden;
-  padding: 0;
+  /* 横排：书写轴左右留白，首末字不贴框线；垂直方向由行距让字居中 */
+  padding: 0 var(--edge-pad, 0);
   font-family: var(--font-letter);
   font-size: var(--letter-body-size);
   /* 行高必须等于行距，否则每行累积错位、界栏与文字对不齐 */
   line-height: var(--rule-pitch);
-  color: var(--text-primary);
+  color: var(--letter-ink);
 }
 
 .error {
@@ -236,36 +296,120 @@
   flex-direction: row-reverse;
 }
 
-/* 竖排界栏：竖线，间距 = 列宽 */
+/* 竖排界栏：竖线，间距 = 列宽；从右往左推进，起点仍是内框内缘 + 内衬 */
 :global(html[data-letter-layout='vertical']) .paper::after {
-  /* 竖排自右向左排：界栏锚在右缘，与框线首尾相接 */
-  top: calc(var(--frame-inset-top) + var(--frame-width) + var(--content-padding));
-  right: calc(var(--frame-inset-right) + var(--frame-width) + var(--content-padding));
-  bottom: calc(var(--frame-inset-bottom) + var(--frame-width) + var(--content-padding));
-  left: auto;
-  /* 竖排同理：只画内部列边界，宽度 = (列数 − 1) × 列宽 */
-  width: calc(var(--rule-extent) - var(--rule-pitch));
-  height: auto;
   background-image: repeating-linear-gradient(
     to left,
     transparent 0,
-    transparent calc(var(--rule-pitch) - 1px),
-    var(--rule-color) calc(var(--rule-pitch) - 1px),
-    var(--rule-color) var(--rule-pitch)
+    transparent calc(var(--rule-pitch) - var(--rule-width)),
+    color-mix(in srgb, var(--rule-color) 72%, transparent) calc(var(--rule-pitch) - var(--rule-width)),
+    color-mix(in srgb, var(--rule-color) 72%, transparent) var(--rule-pitch)
   );
+  background-size: var(--rule-extent) 100%;
+  background-position: right var(--rule-axis-start) top 0;
 }
 
-:global(html[data-letter-layout='vertical']) .titleWrap {
-  width: var(--rule-pitch);
-  height: auto;
-  align-items: stretch;
+/* ── 界栏图案 ──
+ *
+ * 四种图案只改「画什么」，不改格子在哪：pitch / charStep / cellLead 都由
+ * fitSheet 按字号与版心反推，因此换图案不影响每行字数、字距、光标与分页。
+ *
+ * grid（方格）：横线照旧，另叠一组竖线，位置与 charStep 对齐——
+ *   竖线间距用 --char-step 而不是 --rule-pitch，这样方格与「一个字一格」
+ *   严格对应；竖线从首字格左缘起算，与文字列对齐。
+ * dot（点阵）：在格点处画 2px 圆点，用 radial-gradient 平铺，间距同时
+ *   取 rule-pitch（纵向）与 char-step（横向）。
+ * blank（无格）：不画任何界栏。
+ */
+.paper[data-pattern='blank']::after {
+  background-image: none;
 }
 
-:global(html[data-letter-layout='vertical']) .titleInput {
-  width: auto;
-  height: 100%;
-  writing-mode: vertical-rl;
-  text-align: start;
+.paper[data-pattern='grid']::after {
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(var(--rule-pitch) - var(--rule-width)),
+      color-mix(in srgb, var(--rule-color) 72%, transparent) calc(var(--rule-pitch) - var(--rule-width)),
+      color-mix(in srgb, var(--rule-color) 72%, transparent) var(--rule-pitch)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--char-step) - var(--rule-width)),
+      color-mix(in srgb, var(--rule-color) 72%, transparent) calc(var(--char-step) - var(--rule-width)),
+      color-mix(in srgb, var(--rule-color) 72%, transparent) var(--char-step)
+    );
+  /* 关键：竖线层必须 repeat，否则只在 100% 高度里画一组就停 */
+  background-repeat: no-repeat, repeat;
+  background-size:
+    100% var(--rule-extent),
+    auto 100%;
+  /* 竖线层横向偏移取 --cell-lead：文字首字格左缘在 cellLead 处，
+   * 方格必须与之一致，否则方格与文字整体错开半个字距。 */
+  background-position:
+    0 var(--rule-axis-start),
+    calc(var(--rule-axis-start) + var(--cell-lead, 0px)) 0;
+}
+
+.paper[data-pattern='dot']::after {
+  background-image: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--rule-color) 85%, transparent) 0,
+    color-mix(in srgb, var(--rule-color) 85%, transparent) 1px,
+    transparent 1px
+  );
+  background-repeat: repeat;
+  background-size: var(--char-step) var(--rule-pitch);
+  /* 点阵原点对齐首字格左上角 */
+  background-position: var(--cell-lead, 0px) var(--cell-lead, 0px);
+}
+
+/* 竖排下的方格：横线间距换成 rule-pitch（列宽），竖线间距换成 char-step */
+:global(html[data-letter-layout='vertical']) .paper[data-pattern='grid']::after {
+  background-image:
+    repeating-linear-gradient(
+      to left,
+      transparent 0,
+      transparent calc(var(--rule-pitch) - var(--rule-width)),
+      color-mix(in srgb, var(--rule-color) 72%, transparent) calc(var(--rule-pitch) - var(--rule-width)),
+      color-mix(in srgb, var(--rule-color) 72%, transparent) var(--rule-pitch)
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(var(--char-step) - var(--rule-width)),
+      color-mix(in srgb, var(--rule-color) 72%, transparent) calc(var(--char-step) - var(--rule-width)),
+      color-mix(in srgb, var(--rule-color) 72%, transparent) var(--char-step)
+    );
+  background-repeat: no-repeat, repeat;
+  background-size:
+    var(--rule-extent) 100%,
+    100% auto;
+  /* 竖排：书写轴是纵向，cellLead 落在顶部，横线层据此对齐首字格 */
+  background-position:
+    right var(--rule-axis-start) top 0,
+    right 0 top calc(var(--rule-axis-start) + var(--cell-lead, 0px));
+}
+
+/* 竖排点阵：竖排的通用规则会把 background-image 换成竖线，
+ * 这里用同特异性的选择器把点阵「抢回来」，否则点阵纸在竖排下变成竖线纸。
+ * 点阵本身无方向性，横竖排共用同一套平铺参数。 */
+:global(html[data-letter-layout='vertical']) .paper[data-pattern='dot']::after {
+  background-image: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--rule-color) 85%, transparent) 0,
+    color-mix(in srgb, var(--rule-color) 85%, transparent) 1px,
+    transparent 1px
+  );
+  background-repeat: repeat;
+  background-size: var(--char-step) var(--rule-pitch);
+  background-position: var(--cell-lead, 0px) var(--cell-lead, 0px);
+}
+
+:global(html[data-letter-layout='vertical']) .paper[data-pattern='blank']::after {
+  background-image: none;
 }
 
 :global(html[data-letter-layout='vertical']) .editor {
@@ -275,6 +419,10 @@
   width: var(--editor-width);
   height: var(--editor-height);
   max-height: 100%;
+  /* 竖排 edgePad 落在书写轴（上下），列宽方向不 padding 以免破坏 pitch 对齐 */
+  padding: var(--edge-pad, 0) 0;
+  /* 字格步进已精确铺满有效跨度，无需额外居中；保留以防字体加载前后的短暂差异 */
+  align-self: center;
 }
 
 /* ── 编辑区翻页 ── */

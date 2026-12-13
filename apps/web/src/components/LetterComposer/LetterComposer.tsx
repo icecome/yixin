@@ -24,16 +24,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { countChars } from '../../lib/format';
 import {
-  CONTENT_PADDING,
   DEFAULT_PAPER_ID,
   fitSheet,
+  FRAME_GAP,
+  FRAME_INNER,
   FRAME_WIDTH,
   getPaper,
-  LETTER_FONT_SIZE_PX,
+  RULE_WIDTH,
+  ruleExtentOf,
   type Sheet,
 } from '../../lib/paper-preset';
 import { useSheetSize } from '../../features/letter-font/use-sheet-size';
 import { useCharAdvance } from '../../features/letter-font/use-char-advance';
+import { DEFAULT_LETTER_SIZE } from '../../features/letter-font/use-letter-size';
+import { DEFAULT_COLUMN_COUNT } from '../../features/letter-font/use-column-count';
+import { DEFAULT_GAP_RATIO } from '../../lib/paper-preset';
 import { TOOLS, ToolGlyph } from './tools';
 import { GridEditor } from './GridEditor';
 import { useGridAdapter } from './useGridAdapter';
@@ -44,20 +49,20 @@ import styles from './LetterComposer.module.css';
  * 信件编辑器。
  */
 export function LetterComposer({
-  title,
-  onTitleChange,
   onChange,
   initialHtml,
   bodyError,
   disabled = false,
-  letterSize = 'md',
+  letterSize = DEFAULT_LETTER_SIZE,
   letterLayout = 'horizontal',
+  columnCount = DEFAULT_COLUMN_COUNT,
+  letterGap = DEFAULT_GAP_RATIO,
   paperId,
   size,
   onSizeChange,
 }: LetterComposerProps) {
   const paper = getPaper(paperId ?? DEFAULT_PAPER_ID);
-  const bodyPx = LETTER_FONT_SIZE_PX[letterSize];
+  const bodyPx = letterSize;
 
   // 一个汉字的实际步进：横排 = 字号；竖排由字体竖排度量决定（≠ 字号）
   const charAdvance = useCharAdvance(bodyPx, letterLayout, 'var(--font-letter)');
@@ -67,10 +72,16 @@ export function LetterComposer({
   // 只把高度交给 fitSheet：宽度由高度按比例派生，行数才是整数。
   // 若把「已算好的宽度」当 maxWidth 传进来，高度会被宽度反推，
   // 行数就不再整除，每页累积几像素，翻到后面文字与界栏线错位。
-  const sheet: Sheet =
-    size === undefined
-      ? measured.sheet
-      : fitSheet(size.height, bodyPx, letterLayout, charAdvance);
+  // 列数只在竖排生效：重新按 cols 推一次，宽高仍由同一个高度派生。
+  const sheet: Sheet = fitSheet(
+    size?.height ?? measured.sheet.height,
+    bodyPx,
+    letterLayout,
+    charAdvance,
+    columnCount,
+    paper.frame,
+    letterGap,
+  );
   const slotRef = measured.slotRef;
 
   const [charCount, setCharCount] = useState(0);
@@ -97,30 +108,56 @@ export function LetterComposer({
     '--sheet-width': `${sheet.width}px`,
     '--sheet-height': `${sheet.height}px`,
     '--rule-pitch': `${sheet.pitch}px`,
-    // 界栏画「行边界线」：从内容区顶端起，每 pitch 一条，共 lines + 1 条。
-    // 多留 1px 是为了让最后一条边界线落在 extent 之内，否则会被裁掉。
-    '--rule-extent': `${sheet.lines * sheet.pitch + 1}px`,
-    // 正文区沿书写轴取「整行 / 整列」：标题恒占 1 行（1 列）。
-    // 内容区尺寸通常不是行距的整数倍，若让正文区 flex 撑满，
-    // 最后一行会被截掉一半——余量留作纸底空白，更接近真实信笺。
+    // 界栏只画内部 N−1 条，末边界交给框线：
+    // 旧版 extent = N×pitch 会画出第 N 条线，正好落在版心末端（框内缘），
+    // 与外框 / 双线内框紧贴，表现为横排底边、竖排左边框多一条线。
+    '--rule-extent': `${ruleExtentOf(sheet)}px`,
+    // 正文区沿书写轴取「整行 / 整列」：inkWidth / inkHeight 已是纸面
+    // 扣掉四边留白、框线与内衬后的纯版心网格尺寸，直接用即可。
     // 横轴取「整字」：只要宽度多出 1px，最后一字就会被挤到下一行。
-    '--editor-height': `${letterLayout === 'vertical' ? sheet.inkHeight : sheet.inkHeight - sheet.pitch}px`,
-    '--editor-width': `${letterLayout === 'vertical' ? sheet.inkWidth - sheet.pitch : sheet.inkWidth}px`,
-    // 框线内缩：纸边到框线的距离，界栏与文字都从框线内侧起算。
-    // 四边各自独立：上下宽、左右窄，且下略宽于上（信笺版心惯例）
+    '--editor-height': `${sheet.inkHeight}px`,
+    '--editor-width': `${sheet.inkWidth}px`,
+    // 框线内缩：纸边到框线的距离，四边恒等（旧四边变量保留兼容）
+    '--frame-inset': `${sheet.gutter}px`,
     '--frame-inset-top': `${sheet.frameInsetTop}px`,
     '--frame-inset-bottom': `${sheet.frameInsetBottom}px`,
     '--frame-inset-left': `${sheet.frameInsetLeft}px`,
     '--frame-inset-right': `${sheet.frameInsetRight}px`,
+    // 几何预算按单线框算；双线框在 ::before 内部自行容纳，不挤压正文
+    '--frame-band': `${sheet.frameBand}px`,
     // 外框比界栏粗：信笺的框线总是比内线醒目
     '--frame-width': `${FRAME_WIDTH}px`,
-    // 框线内侧到版心的内衬：文字与界栏都不贴框线
-    '--content-padding': `${CONTENT_PADDING}px`,
-    // 每字步进：由框内宽度 / 每行字数算出，保证每字等宽
+    // 双线内框宽 / 粗细框间隙 / 内部界栏线宽：与几何内核同口径下发
+    '--frame-inner': `${FRAME_INNER}px`,
+    '--frame-gap': `${FRAME_GAP}px`,
+    '--rule-width': `${RULE_WIDTH}px`,
+    // 版心内衬恒为 0：界栏网格原点贴住框内缘，首末行 / 列与中间等距
+    '--content-padding': `${sheet.contentPadding}px`,
+    // 版心居中偏移（沿书写轴）：pitch 量化后的余量均分到两端。
+    // 只作用于书写轴的垂直方向，不影响每行字数；
+    // 正文（.editor 的 justify-content: center）与界栏（background-position）
+    // 各自消费同一个值，两者始终对齐。
+    '--content-offset': `${sheet.contentOffset}px`,
+    // 正方形字格：边长 = charStep，字在格内居中，光标完整覆盖一格
+    '--cell-size': `${sheet.cellSize}px`,
+    // 每字步进（= 字格边长）：由有效跨度 / 格数精确等分
     '--char-step': `${sheet.charStep}px`,
+    // 字距补偿（横竖排统一）：charStep − 实测字宽，加到 letter-spacing
+    '--letter-spacing': `${sheet.letterSpacing}px`,
+    // 首字在字格内的居中偏移：letterSpacing / 2
+    '--cell-lead': `${sheet.cellLead}px`,
+    // 版心边缘到首字格的留白：首末字不贴框线
+    '--edge-pad': `${sheet.edgePad}px`,
+    // 实测字宽
+    '--char-advance': `${charAdvance}px`,
+    // 兼容旧字段：竖排字距 = 新字距补偿
+    '--vertical-letter-spacing': `${sheet.verticalLetterSpacing}px`,
     '--rule-color': paper.tint,
     '--sheet-bg': paper.bgColor,
     '--letter-body-size': `${bodyPx}px`,
+    // 墨色可由纸张预设覆盖（深色纸需要浅色字）；默认近黑。
+    // 不用主题前景色：暗色主题下纸面仍是浅色，主题色会变成浅字浅纸。
+    '--letter-ink': paper.ink ?? '#1a1a1a',
   } as React.CSSProperties;
 
   /** 编辑区翻页状态。 */
@@ -204,64 +241,104 @@ export function LetterComposer({
 
   return (
     <section className={styles.shell} style={sheetStyle} aria-label="正文编辑器">
-      <div className={styles.toolbar} role="toolbar" aria-label="正文编辑工具栏">
-        {tools.map((tool) => (
-          <button
-            key={tool.id}
-            type="button"
-            className={styles.toolButton}
-            aria-label={tool.label}
-            aria-pressed={tool.toggle === true ? pressed[tool.id] === true : undefined}
-            title={tool.label}
-            disabled={disabled}
-            onClick={() => adapter.run(tool.id)}
-          >
-            <ToolGlyph glyph={tool.glyph} />
-          </button>
-        ))}
-      </div>
+      {/* 工具栏改为纸张左侧的纵向导轨：横排在纸张顶部会吃掉 44px 高度，
+          而纸张高度由「槽位可用高度」决定，工具栏每高一像素，纸就矮一像素。
+          竖排导轨不占高度，纸张能拿到完整的垂直空间。
 
-      {/* 槽位：flex:1 吃满剩余高度，纸张高度由它决定 */}
-      <div className={styles.slot} ref={slotRef}>
-        <div className={styles.paper} data-layout={letterLayout} data-frame={paper.frame}>
-          {/* 标题占一行：横排是首行，竖排是右起首列 */}
-          <div className={styles.titleWrap}>
-            <label className="visually-hidden" htmlFor="letter-title">
-              标题（选填）
-            </label>
-            <input
-              id="letter-title"
-              className={styles.titleInput}
-              value={title}
-              maxLength={100}
-              placeholder="标题（选填）"
-              disabled={disabled}
-              onChange={(event) => onTitleChange(event.target.value)}
-            />
-          </div>
+          结构：stage（横向 flex）> 工具栏 + slot > stack（纸 + 翻页器）
+          slot 必须 width:100% 且 flex:1：它的 clientWidth 是「纸张可用宽度」
+          的上限；若让它收缩到内容宽度，上限会随纸张变大而变大，
+          形成「纸大 → 上限大 → 纸更大」的自我放大循环。
+          工具栏用绝对定位、stage 用 padding-left 预留同宽，
+          这样 slot 的真实宽度已经是扣掉工具栏后的值。 */}
+      <div className={styles.stage}>
+        <div className={styles.slot} ref={slotRef}>
+          <div className={styles.stack}>
+            {/* 工具栏：绝对定位在纸张左侧。
+                必须挂在 stack 上而不是 stage 上——stack 的宽度就是纸张宽度、
+                位置随纸张居中而移动，工具条才能始终紧贴纸的左边；
+                若挂在 stage 上，它会固定在最左，纸一居中就与它拉开一大段空隙。 */}
+            <div className={styles.toolbar} role="toolbar" aria-label="正文编辑工具栏">
+              {tools.map((tool) => (
+                <button
+                  key={tool.id}
+                  type="button"
+                  className={styles.toolButton}
+                  aria-label={tool.label}
+                  aria-pressed={tool.toggle === true ? pressed[tool.id] === true : undefined}
+                  title={tool.label}
+                  disabled={disabled}
+                  onClick={() => adapter.run(tool.id)}
+                >
+                  <ToolGlyph glyph={tool.glyph} />
+                </button>
+              ))}
+            </div>
 
-          <div className={styles.editor}>
-            <GridEditor
-              doc={doc}
-              selection={selection}
-              perLine={sheet.perLine}
-              geometry={{
-                pitch: sheet.pitch,
-                cell: sheet.charStep,
-                inkWidth: sheet.inkWidth,
-                inkHeight: sheet.inkHeight,
-                vertical,
-              }}
-              vertical={vertical}
-              disabled={disabled}
-              placeholder="写下您想说的话…"
-              describedBy={bodyError !== undefined ? 'body-error' : undefined}
-              textareaRef={textareaRef}
-              scrollRef={scrollRef}
-              onScroll={recalcPages}
-              onCaret={focusAt}
-              onRange={setSelection}
-            />
+            <div
+              className={styles.paper}
+              data-layout={letterLayout}
+              data-frame={paper.frame}
+              data-pattern={paper.pattern}
+            >
+              <div className={styles.editor}>
+                <GridEditor
+                  doc={doc}
+                  selection={selection}
+                  perLine={sheet.perLine}
+                  geometry={{
+                    pitch: sheet.pitch,
+                    cell: sheet.charStep,
+                    // 实测字宽：Range 取单字矩形时会把尾随 letter-spacing 算进宽度，
+                    // 光标必须用 advance 而非 rect.width 反推墨迹中心。
+                    advance: charAdvance,
+                    // 首字偏移 = 半个字距（.row 的 padding），兜底几何与 DOM 路径共用
+                    lead: sheet.cellLead,
+                    // 书写轴取「有效跨度」textSpan = N×charStep + 2×cellLead，
+                    // 它等于 .editor 扣掉 edgePad 后的内容区尺寸。交叉轴由 GridEditor
+                    // 用 rows×pitch 自行算出。edgePad 由 .editor padding 承担，
+                    // .grid 原点落在首字格左上角，正好填满内容区：既不溢出被裁，
+                    // 也不会叠加出双倍 edgePad 空白。
+                    inkWidth: sheet.textSpan,
+                    inkHeight: sheet.textSpan,
+                    vertical,
+                  }}
+                  vertical={vertical}
+                  disabled={disabled}
+                  placeholder="写下您想说的话…"
+                  describedBy={bodyError !== undefined ? 'body-error' : undefined}
+                  textareaRef={textareaRef}
+                  scrollRef={scrollRef}
+                  onScroll={recalcPages}
+                  onCaret={focusAt}
+                  onRange={setSelection}
+                />
+              </div>
+            </div>
+
+            {/* 翻页器常驻：按页数条件渲染会让它出现/消失，纸高随之跳变，
+                纸张宽度也跟着缩水。只有一页时禁用两个按钮即可。 */}
+            <nav className={styles.pager} aria-label="编辑区翻页">
+              <button
+                type="button"
+                className={styles.pagerButton}
+                disabled={pageIndex === 0 || pageCount <= 1}
+                onClick={() => goToPage(pageIndex - 1)}
+              >
+                上一页
+              </button>
+              <span className={styles.pagerInfo} aria-live="polite">
+                第 {pageIndex + 1} 页 / 共 {pageCount} 页
+              </span>
+              <button
+                type="button"
+                className={styles.pagerButton}
+                disabled={pageCount <= 1 || pageIndex >= pageCount - 1}
+                onClick={() => goToPage(pageIndex + 1)}
+              >
+                下一页
+              </button>
+            </nav>
           </div>
         </div>
       </div>
@@ -271,31 +348,6 @@ export function LetterComposer({
           {bodyError}
         </p>
       ) : null}
-
-      {/* 翻页器常驻：按页数条件渲染会让它出现/消失，
-          纸高随之跳变（实测 1015 → 981），纸张宽度也跟着缩水。
-          只有一页时禁用两个按钮即可，布局保持恒定。 */}
-      <nav className={styles.pager} aria-label="编辑区翻页">
-        <button
-          type="button"
-          className={styles.pagerButton}
-          disabled={pageIndex === 0 || pageCount <= 1}
-          onClick={() => goToPage(pageIndex - 1)}
-        >
-          上一页
-        </button>
-        <span className={styles.pagerInfo} aria-live="polite">
-          第 {pageIndex + 1} 页 / 共 {pageCount} 页
-        </span>
-        <button
-          type="button"
-          className={styles.pagerButton}
-          disabled={pageCount <= 1 || pageIndex >= pageCount - 1}
-          onClick={() => goToPage(pageIndex + 1)}
-        >
-          下一页
-        </button>
-      </nav>
 
       {/* 字数与网格：只给屏幕阅读器与测试用，界面上的字数在侧栏 */}
       <span className="visually-hidden" data-char-count>

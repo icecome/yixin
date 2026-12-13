@@ -12,8 +12,6 @@ import { LetterComposer } from '../LetterComposer';
 
 function renderComposer(overrides: Partial<React.ComponentProps<typeof LetterComposer>> = {}) {
   const props = {
-    title: '',
-    onTitleChange: vi.fn(),
     onChange: vi.fn(),
     ...overrides,
   };
@@ -22,10 +20,11 @@ function renderComposer(overrides: Partial<React.ComponentProps<typeof LetterCom
 }
 
 describe('LetterComposer', () => {
-  it('渲染工具栏、标题、正文、字数四个区域', () => {
+  it('渲染工具栏、正文、字数三个区域，纸面不再有标题输入', () => {
     renderComposer();
     expect(screen.getByRole('toolbar', { name: '正文编辑工具栏' })).toBeDefined();
-    expect(document.getElementById('letter-title')).not.toBeNull();
+    expect(document.getElementById('letter-title')).toBeNull();
+    expect(document.querySelector('[class*="titleWrap"]')).toBeNull();
     expect(screen.getByRole('textbox', { name: '信件正文' })).toBeDefined();
     expect(screen.getByText(/^0 字/)).toBeDefined();
   });
@@ -47,19 +46,6 @@ describe('LetterComposer', () => {
     expect(undo.getAttribute('aria-pressed')).toBeNull();
   });
 
-  it('标题输入回调 onTitleChange', () => {
-    const props = renderComposer();
-    const input = document.getElementById('letter-title') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: '一封短信' } });
-    expect(props.onTitleChange).toHaveBeenCalledWith('一封短信');
-  });
-
-  it('标题长度上限 100', () => {
-    renderComposer();
-    const input = document.getElementById('letter-title') as HTMLInputElement;
-    expect(input.getAttribute('maxLength')).toBe('100');
-  });
-
   it('bodyError 存在时渲染 alert 并关联 aria-describedby', () => {
     renderComposer({ bodyError: '请写下正文' });
     const editor = screen.getByRole('textbox', { name: '信件正文' });
@@ -67,10 +53,8 @@ describe('LetterComposer', () => {
     expect(screen.getByRole('alert').textContent).toBe('请写下正文');
   });
 
-  it('disabled 时标题与正文不可编辑，工具栏按钮禁用', () => {
+  it('disabled 时正文不可编辑，工具栏按钮禁用', () => {
     renderComposer({ disabled: true });
-    const input = document.getElementById('letter-title') as HTMLInputElement;
-    expect(input.disabled).toBe(true);
     const editor = screen.getByRole('textbox', { name: '信件正文' }) as HTMLTextAreaElement;
     expect(editor.readOnly).toBe(true);
     const bold = screen.getByRole('button', { name: '加粗' }) as HTMLButtonElement;

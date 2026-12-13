@@ -142,7 +142,6 @@ export function LetterDetailPage() {
 
       <div className={styles.layout}>
         <LetterPaper
-          title={view.title}
           contentHtml={view.contentHtml ?? ''}
           contentText={view.contentText}
           signature={view.signature}
