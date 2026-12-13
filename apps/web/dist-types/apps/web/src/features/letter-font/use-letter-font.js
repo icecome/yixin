@@ -11,12 +11,15 @@ import { useCallback, useEffect, useState } from 'react';
 const STORAGE_KEY = 'yixin-letter-font';
 /** 字体选项元数据：界面展示与字体族名一致，避免用户对不上。 */
 export const LETTER_FONT_OPTIONS = [
-    { value: 'kai', label: '霞鹜文楷', sampleFamily: "'LXGW WenKai Screen', system-ui, sans-serif" },
-    { value: 'fangsong', label: '朱雀仿宋', sampleFamily: "'Zhuque Fangsong', system-ui, sans-serif" },
-    { value: 'system', label: '系统默认', sampleFamily: 'var(--font-sans)' },
+    { value: 'kai', label: '霞鹜文楷', group: '印刷体', sampleFamily: "'LXGW WenKai Screen', system-ui, sans-serif" },
+    { value: 'fangsong', label: '朱雀仿宋', group: '印刷体', sampleFamily: "'Zhuque Fangsong', system-ui, sans-serif" },
+    { value: 'mashan', label: '马善政毛笔', group: '手写体', sampleFamily: "'Ma Shan Zheng', system-ui, sans-serif" },
+    { value: 'kuaile', label: '站酷快乐体', group: '手写体', sampleFamily: "'ZCOOL KuaiLe', system-ui, sans-serif" },
+    { value: 'xiaowei', label: '站酷小薇', group: '手写体', sampleFamily: "'ZCOOL XiaoWei', system-ui, sans-serif" },
+    { value: 'system', label: '系统默认', group: '系统', sampleFamily: 'var(--font-sans)' },
 ];
 function isLetterFont(value) {
-    return value === 'kai' || value === 'fangsong' || value === 'system';
+    return LETTER_FONT_OPTIONS.some((option) => option.value === value);
 }
 /** 读取已存偏好；无记录或非法值时返回 'kai'。 */
 export function readStoredLetterFont() {
@@ -40,6 +43,9 @@ export function readStoredLetterFont() {
 const FONT_CSS_LOADERS = {
     kai: () => import('lxgw-wenkai-screen-webfont/lxgwwenkaiscreen.css'),
     fangsong: () => import('@free-fonts/zhuque-fangsong/zhuque-fangsong.css'),
+    mashan: () => import('@fontsource/ma-shan-zheng/400.css'),
+    kuaile: () => import('@fontsource/zcool-kuaile/400.css'),
+    xiaowei: () => import('@fontsource/zcool-xiaowei/400.css'),
 };
 const loadedFonts = new Set();
 /** 加载某个字体的 @font-face；失败时静默降级到系统字体。 */
@@ -59,12 +65,8 @@ async function ensureFontCss(font) {
 }
 /** 把字体写到 html 属性，并按需加载对应的 @font-face。 */
 function applyLetterFont(font) {
-    const root = document.documentElement;
-    if (font === 'system') {
-        root.removeAttribute('data-letter-font');
-        return;
-    }
-    root.setAttribute('data-letter-font', font);
+    // 三档都写属性：system 也必须有显式分支，移除属性会回落到楷体默认值
+    document.documentElement.setAttribute('data-letter-font', font);
     void ensureFontCss(font);
 }
 /** 字体切换 hook：返回当前值与 setter。 */
