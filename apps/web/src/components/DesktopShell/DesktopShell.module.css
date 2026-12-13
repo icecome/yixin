@@ -1,0 +1,229 @@
+/*
+ * 桌面壳样式。
+ *
+ * 核心约束（见 docs/05-desktop/02-布局地基.md）：
+ * - 锁死一屏：height 100dvh + overflow hidden，桌面不滚动；
+ * - 只有应用内容区可以滚动，桌面壳内没有任何滚动容器；
+ * - 玻璃材质只用于工具层（竖栏、状态浮层），桌面图标不用玻璃背板。
+ */
+
+.shell {
+  position: relative;
+  /* 过渡态：桌面目前仍渲染在 AppShell 的顶栏之下，因此要扣掉顶栏高度。
+   * 第 1 步（docs/05-desktop/06-实施路线.md）会让 `/` 不再渲染顶栏，
+   * 届时把 --app-shell-header-height 设为 0 即可，不需要再改本文件。 */
+  --app-shell-header-height: 64px;
+  height: calc(100dvh - var(--app-shell-header-height));
+  /* 兜底：旧浏览器不认 dvh 时用 vh */
+  height: calc(100vh - var(--app-shell-header-height));
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--bg-paper);
+}
+
+/* ═══ 壁纸层 ═══
+ * 第一版用静态渐变占位：照片壁纸待设计提供（docs/05-desktop/07-疏漏与待裁决.md 第 2 条）。
+ * 渐变而非照片的好处是对比度可算、体积为零；换成照片时只需替换 background 与保持中低对比度。
+ */
+.wallpaper {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-wallpaper, 0);
+  background:
+    radial-gradient(120% 90% at 20% 10%, rgba(255, 255, 255, 0.55) 0%, transparent 60%),
+    linear-gradient(160deg, #cfd6e4 0%, #b9c2d4 45%, #97a2b8 100%);
+  pointer-events: none;
+}
+
+/* ═══ 左竖栏（玻璃材质）═══ */
+.rail {
+  position: absolute;
+  left: var(--desktop-rail-inset, 16px);
+  top: var(--desktop-rail-inset, 16px);
+  bottom: var(--desktop-rail-inset, 16px);
+  z-index: var(--z-dock, 2);
+  width: var(--desktop-rail-width, 76px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-4) 0;
+  border-radius: var(--radius-lg);
+  /* 假玻璃：渐变 + 上缘高光 + 下缘暗影，零 backdrop-filter */
+  background: linear-gradient(170deg, var(--glass-a) 0%, var(--glass-b) 100%);
+  border: 1px solid var(--glass-rim);
+  border-bottom-color: var(--glass-edge);
+  box-shadow:
+    inset 0 1px 0 var(--glass-top),
+    0 6px 20px -8px rgba(38, 34, 28, 0.18);
+}
+
+.railBrand {
+  display: grid;
+  place-items: center;
+  width: var(--control-height-md);
+  height: var(--control-height-md);
+  border-radius: var(--radius-sm);
+  background: var(--text-primary);
+  color: var(--bg-surface);
+  font-family: var(--font-sans);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-lg);
+}
+
+.railFoot {
+  margin-top: auto;
+}
+
+.railButton {
+  display: grid;
+  place-items: center;
+  width: var(--control-height-md);
+  height: var(--control-height-md);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.railButton svg {
+  width: 20px;
+  height: 20px;
+}
+
+.railButton:hover {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--text-primary);
+}
+
+/* ═══ 桌面舞台（不滚动）═══ */
+.stage {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-desktop, 1);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-6);
+  padding-left: calc(var(--desktop-rail-inset, 16px) + var(--desktop-rail-width, 76px) + var(--space-6));
+  /* 桌面绝不滚动：内容溢出时由网格自身压缩列数，而不是撑出滚动条 */
+  overflow: hidden;
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--desktop-icon-gap-y, 88px);
+  /* 网格从顶部开始排，不垂直居中：桌面图标靠上排是系统惯例 */
+  align-content: flex-start;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--desktop-icon-gap-x, 120px);
+  align-items: flex-start;
+}
+
+.cell {
+  display: flex;
+}
+
+/* ═══ 单个图标 ═══
+ * 不用玻璃背板：图标数量可达几十个，玻璃会让光栅化面积剧增，
+ * 且壁纸透过背板会让标签对比度不可控（docs/05-desktop/03-视觉规范.md §3.2）。
+ */
+.icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: var(--desktop-icon-size, 64px);
+  padding: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.iconTile {
+  display: grid;
+  place-items: center;
+  width: var(--desktop-icon-size, 64px);
+  height: var(--desktop-icon-size, 64px);
+  border-radius: 22%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  box-shadow: 0 2px 8px rgba(26, 26, 26, 0.12);
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.iconTile svg {
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+
+.icon:hover .iconTile {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(26, 26, 26, 0.18);
+}
+
+.icon:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+
+/* 标签压在壁纸上，必须有文字投影保证可读（docs/05-desktop/03-视觉规范.md §4.2） */
+.iconLabel {
+  max-width: 88px;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow:
+    0 1px 3px rgba(255, 255, 255, 0.9),
+    0 0 8px rgba(255, 255, 255, 0.7);
+}
+
+/* ═══ 右上状态浮层（玻璃材质）═══ */
+.status {
+  position: absolute;
+  top: var(--desktop-rail-inset, 16px);
+  right: var(--desktop-rail-inset, 16px);
+  z-index: var(--z-dock, 2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(170deg, var(--glass-a) 0%, var(--glass-b) 100%);
+  border: 1px solid var(--glass-rim);
+  border-bottom-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-top);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--state-ok);
+}
+
+@media (max-width: 1023px) {
+  .stage {
+    padding-left: var(--space-6);
+  }
+
+  .rail {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  /* 与 AppShell 的 56px 移动端顶栏保持一致，否则桌面底部会被裁掉 8px */
+  .shell {
+    --app-shell-header-height: 56px;
+  }
+}
