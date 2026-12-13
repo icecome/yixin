@@ -182,6 +182,41 @@
   --dur-normal: 200ms;
   --dur-slow: 320ms;
 
+  /* ═══ 层叠阶梯 ═══
+   * 桌面化后有 8 层堆叠（壁纸 → 桌面 → Dock → 遮罩 → 菜单 → 弹层 → 右键菜单 → Toast）。
+   * 此前只有 10 / 20 / 30 三个散值，多层并存必然打架，因此统一收口到这里。
+   * 规范见 docs/05-desktop/03-视觉规范.md §7.1。
+   */
+  --z-wallpaper: 0;
+  --z-desktop: 1;
+  --z-dock: 2;
+  --z-scrim: 3;
+  --z-menu: 4;
+  --z-dialog: 5;
+  --z-context: 6;
+  --z-toast: 7;
+
+  /* ═══ 玻璃材质（假玻璃）═══
+   * 渐变填充 + 上缘高光 + 下缘暗影，零 backdrop-filter、零 blur。
+   * 只用于工具层（竖栏 / 启动菜单 / 状态浮层），不用于桌面图标与内容层：
+   * 图标数量可达几十个，玻璃背板会让光栅化面积剧增，且壁纸透过背板会让
+   * 标签对比度不可控。取舍见 docs/05-desktop/03-视觉规范.md §3.2。
+   */
+  --glass-a: rgba(255, 255, 255, 0.58);
+  --glass-b: rgba(255, 255, 255, 0.4);
+  --glass-rim: rgba(255, 255, 255, 0.72);
+  --glass-edge: rgba(38, 34, 28, 0.1);
+  --glass-top: rgba(255, 255, 255, 0.92);
+
+  /* ═══ 桌面几何 ═══
+   * 列数由可用宽度算出，不写死格数：2550px 宽屏上固定 2 列会浪费 2000px，
+   * 而固定 4×6 在 1440 屏上又会浪费 60% 空间。见 docs/05-desktop/01 §2.2。
+   */
+  --desktop-icon-size: 64px;
+  --desktop-icon-gap-x: 120px;
+  --desktop-icon-gap-y: 88px;
+  --desktop-rail-width: 76px;
+  --desktop-rail-inset: 16px;
 }
 
 /* ── 信件正文字体切换 ──
@@ -280,4 +315,12 @@ html[data-theme='dark'] {
 
   --shadow-raised: 0 4px 12px rgba(0, 0, 0, 0.32);
   --shadow-modal: 0 12px 36px rgba(0, 0, 0, 0.48);
+
+  /* 暗色玻璃：白色高光降到 12% 以下，避免在深色壁纸上变成一块发亮的板。
+   * 仍然零 backdrop-filter，靠渐变与描边表达材质。 */
+  --glass-a: rgba(58, 58, 62, 0.62);
+  --glass-b: rgba(34, 34, 38, 0.48);
+  --glass-rim: rgba(255, 255, 255, 0.16);
+  --glass-edge: rgba(0, 0, 0, 0.42);
+  --glass-top: rgba(255, 255, 255, 0.12);
 }
