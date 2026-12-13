@@ -2,6 +2,12 @@
 
 慢社交信件服务的 Web 实现：邮箱注册/登录与身份配置（昵称/插画头像/兴趣标签/时区）、长信书写与服务端自动保存、封装与投递时间解释、寄出与撤回、拆阅回执与引用回信。
 
+## 前端形态：桌面化（进行中）
+
+前端形态已从「页面 = 一屏可滚动文档」改为「进入首页即桌面、每个功能是一个应用」。方案文档在 [`docs/05-desktop/`](docs/05-desktop/README.md)，冲突或过时的旧文档已归档到 [`docs/_deprecated/`](docs/_deprecated/README.md)。
+
+当前代码状态：桌面壳与内置应用图标已落地，用户书签、启动菜单、右键菜单待接入。实施顺序见 [`docs/05-desktop/06-实施路线.md`](docs/05-desktop/06-实施路线.md)。
+
 ## 快速开始
 
 ```bash
@@ -19,7 +25,7 @@ pnpm dev           # 同时启动 API(3001) 与 Web(5173)，Web 的 /api 代理�
 ## 测试
 
 ```bash
-pnpm test          # API（Vitest + supertest，151 例）+ Web（Vitest + Testing Library，58 例）
+pnpm test          # API（Vitest + supertest，188 例）+ Web（Vitest + Testing Library，209 例）
 pnpm e2e           # 全链路 e2e：自起 API 子进程，用压缩时钟跑完 F-01/F-02 + F-04~F-07
 pnpm build         # shared-types → api → web 全量构建（含 tsc strict）
 ```
@@ -41,12 +47,14 @@ apps/api                  NestJS 10 + Prisma 5 + SQLite
   src/modules/dev/        仅非 production 注册的 dev 开关
   swc-register.cjs        本地运行用的 TS 装载钩子（产出装饰器元数据，Nest DI 必需）
 apps/web                  Vite + React 18 + TS + CSS Modules
-  src/pages/              auth（登录/注册）/ profile（身份配置）/ compose / seal / letter-detail / mailbox
-  src/components/         展示组件（各自同名 .module.css），含 IllustrationAvatar（12 款插画头像）
-  src/features/           auth（api + RequireAuth + AccountMenu）/ session / letters / delivery
+  src/pages/              home（桌面）/ auth（登录/注册）/ profile（身份配置）/ compose / seal / letter-detail / mailbox
+  src/components/         展示组件（各自同名 .module.css），含 DesktopShell（桌面壳）与 IllustrationAvatar（12 款插画头像）
+  src/features/           auth（api + RequireAuth + AccountMenu）/ session / letters / delivery / desktop（内置应用注册表）
   src/lib/                http（JWT 注入 + 401 静默刷新 + 错误归一）/ query-client / format
 packages/shared-types     前后端共享契约（状态机表、ETA 纯函数、撤回规则、认证与身份 DTO 与校验纯函数）
 tests/e2e                 全链路 e2e（node + fetch，无浏览器依赖）
+docs/05-desktop           桌面化方案（当前有效的前端形态依据）
+docs/_deprecated          与桌面化冲突或已过时的文档归档
 ```
 
 ## 环境变量
