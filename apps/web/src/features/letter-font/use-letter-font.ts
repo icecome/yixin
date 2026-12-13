@@ -9,8 +9,20 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 
-/** 可选字体标识。'system' 不写属性，回落到 tokens 里的 --font-letter-kai。 */
-export type LetterFont = 'kai' | 'fangsong' | 'system';
+/**
+ * 可选字体标识。
+ *
+ * 'system' 回落到 --font-sans；其余各自对应 tokens.css 里的一条
+ * html[data-letter-font=...] 覆盖块。
+ *
+ * 五款都是可商用字体（全部 SIL OFL 1.1）：
+ *   霞鹜文楷      印刷体，屏幕阅读优化
+ *   朱雀仿宋      印刷体，仿宋
+ *   马善政毛笔    毛笔体，楷书偏行，笔锋清晰
+ *   站酷快乐体    手写体，圆润活泼，字形清晰
+ *   站酷小薇      手写体，清秀工整，接近手写笔记
+ */
+export type LetterFont = 'kai' | 'fangsong' | 'mashan' | 'kuaile' | 'xiaowei' | 'system';
 
 const STORAGE_KEY = 'yixin-letter-font';
 
@@ -18,16 +30,21 @@ const STORAGE_KEY = 'yixin-letter-font';
 export const LETTER_FONT_OPTIONS: ReadonlyArray<{
   value: LetterFont;
   label: string;
+  /** 分组：下拉菜单里按此顺序排列 */
+  group: '印刷体' | '手写体' | '系统';
   /** 预览样张用的字体族（直接写死，不依赖当前生效值） */
   sampleFamily: string;
 }> = [
-  { value: 'kai', label: '霞鹜文楷', sampleFamily: "'LXGW WenKai Screen', system-ui, sans-serif" },
-  { value: 'fangsong', label: '朱雀仿宋', sampleFamily: "'Zhuque Fangsong', system-ui, sans-serif" },
-  { value: 'system', label: '系统默认', sampleFamily: 'var(--font-sans)' },
+  { value: 'kai', label: '霞鹜文楷', group: '印刷体', sampleFamily: "'LXGW WenKai Screen', system-ui, sans-serif" },
+  { value: 'fangsong', label: '朱雀仿宋', group: '印刷体', sampleFamily: "'Zhuque Fangsong', system-ui, sans-serif" },
+  { value: 'mashan', label: '马善政毛笔', group: '手写体', sampleFamily: "'Ma Shan Zheng', system-ui, sans-serif" },
+  { value: 'kuaile', label: '站酷快乐体', group: '手写体', sampleFamily: "'ZCOOL KuaiLe', system-ui, sans-serif" },
+  { value: 'xiaowei', label: '站酷小薇', group: '手写体', sampleFamily: "'ZCOOL XiaoWei', system-ui, sans-serif" },
+  { value: 'system', label: '系统默认', group: '系统', sampleFamily: 'var(--font-sans)' },
 ];
 
 function isLetterFont(value: string | null): value is LetterFont {
-  return value === 'kai' || value === 'fangsong' || value === 'system';
+  return LETTER_FONT_OPTIONS.some((option) => option.value === value);
 }
 
 /** 读取已存偏好；无记录或非法值时返回 'kai'。 */
@@ -51,6 +68,9 @@ export function readStoredLetterFont(): LetterFont {
 const FONT_CSS_LOADERS: Record<Exclude<LetterFont, 'system'>, () => Promise<unknown>> = {
   kai: () => import('lxgw-wenkai-screen-webfont/lxgwwenkaiscreen.css'),
   fangsong: () => import('@free-fonts/zhuque-fangsong/zhuque-fangsong.css'),
+  mashan: () => import('@fontsource/ma-shan-zheng/400.css'),
+  kuaile: () => import('@fontsource/zcool-kuaile/400.css'),
+  xiaowei: () => import('@fontsource/zcool-xiaowei/400.css'),
 };
 
 const loadedFonts = new Set<LetterFont>();

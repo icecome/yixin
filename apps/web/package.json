@@ -11,6 +11,9 @@
   },
   "dependencies": {
     "@chisu/shared-types": "workspace:*",
+    "@fontsource/ma-shan-zheng": "^5.3.2",
+    "@fontsource/zcool-kuaile": "^5.3.1",
+    "@fontsource/zcool-xiaowei": "^5.3.1",
     "@free-fonts/zhuque-fangsong": "1.0.0",
     "@tanstack/react-query": "^5.62.7",
     "dayjs": "^1.11.13",

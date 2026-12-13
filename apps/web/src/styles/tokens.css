@@ -62,6 +62,22 @@
   /* ═══ 纹理（信纸格线）═══ */
   --grid-line: rgba(26, 26, 26, 0.04);
 
+  /* ═══ 信纸几何 ═══
+   * 真源是 lib/paper-preset.ts 的 fitSheet，由组件以内联样式覆盖这些默认值。
+   * 渲染层只读变量，不得自行推算留白：四边内缩恒等，余量由纸面尺寸吸收。
+   * --char-advance 来自 useCharAdvance 实测；竖排字距由内核按字号算一个保底间隙
+   * （恒正、只撑不压，保证 charStep = advance + gap 不重叠），通过
+   * --vertical-letter-spacing 下发，视图直接加到 letter-spacing。
+   */
+  --frame-width: 4px;
+  --frame-band: 9px;
+  --frame-inset: 27px;
+  --content-padding: 10px;
+  --vertical-letter-spacing: 0px;
+  --char-step: 19px;
+  --char-advance: 19px;
+  --letter-ink: var(--text-primary);
+
   /* ═══ 阴影（只用于浮起层：下拉、弹窗、Toast）═══ */
   --shadow-raised: 0 4px 12px rgba(26, 26, 26, 0.08);
   --shadow-modal: 0 12px 36px rgba(26, 26, 26, 0.16);
@@ -106,6 +122,12 @@
     'LXGW WenKai Screen', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', system-ui, sans-serif;
   --font-letter-fangsong:
     'Zhuque Fangsong', 'FangSong', 'STFangsong', system-ui, sans-serif;
+  /* 毛笔类：SIL OFL 1.1，均可商用。
+   * 回退链末端保留系统字体：毛笔字体的字形覆盖通常不全，
+   * 生僻字与符号仍要能读出来。 */
+  --font-letter-mashan: 'Ma Shan Zheng', 'STKaiti', 'KaiTi', system-ui, sans-serif;
+  --font-letter-kuaile: 'ZCOOL KuaiLe', 'STKaiti', 'KaiTi', system-ui, sans-serif;
+  --font-letter-xiaowei: 'ZCOOL XiaoWei', 'STKaiti', 'KaiTi', system-ui, sans-serif;
 
   /* 当前生效的信件字体：由 html[data-letter-font] 覆盖 */
   --font-letter: var(--font-letter-kai);
@@ -172,6 +194,18 @@ html[data-letter-font='kai'] {
 
 html[data-letter-font='fangsong'] {
   --font-letter: var(--font-letter-fangsong);
+}
+
+html[data-letter-font='mashan'] {
+  --font-letter: var(--font-letter-mashan);
+}
+
+html[data-letter-font='kuaile'] {
+  --font-letter: var(--font-letter-kuaile);
+}
+
+html[data-letter-font='xiaowei'] {
+  --font-letter: var(--font-letter-xiaowei);
 }
 
 /* 系统默认必须有独立分支：缺失时移除属性会回落到 :111 的楷体默认值，
