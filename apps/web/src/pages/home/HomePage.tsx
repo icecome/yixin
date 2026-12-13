@@ -1,17 +1,12 @@
 /**
- * 首页：整屏只展示鲲鹏动画。
+ * 首页：桌面。
  *
- * 本轮明确要求：
- * - 去掉现有首页的布局设计，首页完全由动画承担展示；
- * - 标题、按钮、文案先全部删掉，把屏幕完整让给动画，后期再考虑如何加回。
- *
- * 因此这里不传 `overlay`：舞台只渲染 canvas，画面上没有任何 DOM 文本。
- * 后续要加文案时，从 `KunpengScene` 的 `overlay` 属性注入即可，
- * 动画组件本身不需要改。
+ * 桌面化方案见 `docs/05-desktop/01-形态与信息架构.md`。
+ * 本轮落地桌面壳与内置应用图标；用户书签、启动菜单、右键菜单在后续步骤接入。
  */
-import { KunpengScene } from '../../components/KunpengScene/KunpengScene';
+import { DesktopShell } from '../../components/DesktopShell/DesktopShell';
 
-/** 首页。 */
+/** 首页（桌面）。 */
 export function HomePage() {
-  return <KunpengScene />;
+  return <DesktopShell />;
 }
