@@ -7,8 +7,13 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ComposePage } from '../ComposePage';
+import {
+  DEFAULT_LETTER_SIZE,
+  LETTER_SIZE_MAX,
+  LETTER_SIZE_MIN,
+} from '../../../features/letter-font/use-letter-size';
 import { useSessionStore } from '../../../features/session/session-store';
-import { renderWithProviders } from '../../../test-utils/render-with-providers';
+import { jsonResponse, renderWithProviders } from '../../../test-utils/render-with-providers';
 
 const DRAFT_KEY = 'yixin-draft:anonymous';
 
@@ -52,6 +57,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   window.localStorage.clear();
   logout();
 });
@@ -73,6 +79,67 @@ describe('写信页 · 落款', () => {
     expect(input.value).toBe('');
     fireEvent.change(input, { target: { value: '一位路人' } });
     expect(input.value).toBe('一位路人');
+  });
+});
+
+describe('写信页 · 标题（选填）', () => {
+  it('标题在侧栏「信件信息」里录入，不在信纸编辑器里', () => {
+    logout();
+    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+
+    const input = screen.getByLabelText('标题（选填）') as HTMLInputElement;
+    expect(input.getAttribute('maxLength')).toBe('100');
+    expect(input.getAttribute('placeholder')).toBe('给这封信起个名字（选填）');
+    expect(input.closest('[hidden]')).toBeNull();
+    expect(screen.getByText('仅用于信箱与回信识别，不会印在信纸上。')).toBeTruthy();
+    // 编辑器内不再有标题输入：页面上的 #letter-title 就是侧栏这一个
+    expect(document.querySelectorAll('#letter-title').length).toBe(1);
+
+    fireEvent.change(input, { target: { value: '给阿重的信' } });
+    expect(input.value).toBe('给阿重的信');
+  });
+
+  it('草稿保存带标题，回信预填也能从侧栏读到', async () => {
+    logout();
+    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+
+    const input = screen.getByLabelText('标题（选填）') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '给阿重的信' } });
+    fireEvent.change(screen.getByLabelText(/^收件邮箱/), { target: { value: 'bob@chisu.test' } });
+
+    await waitFor(
+      () => {
+        const raw = window.localStorage.getItem(DRAFT_KEY);
+        expect(raw).not.toBeNull();
+        expect((JSON.parse(raw as string) as { title: string }).title).toBe('给阿重的信');
+      },
+      { timeout: 2500 },
+    );
+  });
+
+  it('提交 payload 带侧栏填写的标题', async () => {
+    logout();
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        jsonResponse({ letterNo: 'L1', letterId: 'l1', message: 'ok' }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+
+    fireEvent.change(screen.getByLabelText('标题（选填）'), { target: { value: '给阿重的信' } });
+    fireEvent.change(screen.getByLabelText(/^收件邮箱/), { target: { value: 'bob@chisu.test' } });
+    fireEvent.change(screen.getByLabelText(/^联系邮箱/), { target: { value: 'guest@example.net' } });
+    fireEvent.input(screen.getByRole('textbox', { name: '信件正文' }), { target: { value: '见字如面' } });
+    fireEvent.click(screen.getByRole('button', { name: '寄出这封信' }));
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(
+        ([url, init]) => String(url).includes('/public/letters') && init?.method === 'POST',
+      );
+      expect(call).toBeDefined();
+      const payload = JSON.parse(String(call?.[1]?.body)) as { title: string };
+      expect(payload.title).toBe('给阿重的信');
+    });
   });
 });
 
@@ -142,7 +209,37 @@ describe('写信页 · 草稿', () => {
     expect(screen.getByText(/发现 12-01 18:00 的草稿/)).toBeTruthy();
   });
 
-  it('点「继续写」把草稿填回表单', () => {
+  it('侧栏草稿条常驻：无残留草稿也显示保存状态', () => {
+    logout();
+    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+
+    expect(screen.getByRole('status').textContent).toContain('尚未开始保存');
+    expect(screen.queryByText(/发现 .* 的草稿/)).toBeNull();
+  });
+
+  it('已登录账号的草稿也能恢复（存储键按账号 id 分槽）', () => {
+    loginAs();
+    window.localStorage.setItem(
+      'yixin-draft:u_alice',
+      JSON.stringify({
+        version: 1,
+        title: '账号草稿',
+        toEmail: 'bob@chisu.test',
+        contactEmail: '',
+        signature: '账号落款',
+        html: '<p>账号正文</p>',
+        text: '账号正文',
+        savedAt: '2026-12-01T10:00:00.000Z',
+      }),
+    );
+    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+
+    expect(screen.getByRole('status').textContent).toContain('有待恢复的草稿');
+    fireEvent.click(screen.getByRole('button', { name: '恢复草稿' }));
+    expect((screen.getByLabelText('落款') as HTMLInputElement).value).toBe('账号落款');
+  });
+
+  it('点「恢复草稿」把草稿填回表单', () => {
     logout();
     window.localStorage.setItem(
       DRAFT_KEY,
@@ -159,7 +256,7 @@ describe('写信页 · 草稿', () => {
     );
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    fireEvent.click(screen.getByRole('button', { name: '继续写' }));
+    fireEvent.click(screen.getByRole('button', { name: '恢复草稿' }));
 
     expect((screen.getByLabelText('落款') as HTMLInputElement).value).toBe('旧落款');
     expect((screen.getByLabelText(/^收件邮箱/) as HTMLInputElement).value).toBe('bob@chisu.test');
@@ -205,8 +302,8 @@ describe('写信页 · 正文字体', () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    const kai = screen.getByLabelText(/霞鹜文楷/) as HTMLInputElement;
-    expect(kai.checked).toBe(true);
+    const select = screen.getByLabelText('正文字体') as HTMLSelectElement;
+    expect(select.value).toBe('kai');
     await waitFor(() => expect(document.documentElement.getAttribute('data-letter-font')).toBe('kai'));
   });
 
@@ -214,7 +311,7 @@ describe('写信页 · 正文字体', () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    fireEvent.click(screen.getByLabelText(/朱雀仿宋/));
+    fireEvent.change(screen.getByLabelText('正文字体'), { target: { value: 'fangsong' } });
 
     await waitFor(() => expect(document.documentElement.getAttribute('data-letter-font')).toBe('fangsong'));
     expect(window.localStorage.getItem('yixin-letter-font')).toBe('fangsong');
@@ -224,41 +321,80 @@ describe('写信页 · 正文字体', () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    fireEvent.click(screen.getByLabelText(/系统默认/));
+    fireEvent.change(screen.getByLabelText('正文字体'), { target: { value: 'system' } });
 
     await waitFor(() => expect(document.documentElement.getAttribute('data-letter-font')).toBe('system'));
     expect(window.localStorage.getItem('yixin-letter-font')).toBe('system');
   });
+
+  it('手写字体可选中并写入属性', async () => {
+    logout();
+    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+
+    for (const font of ['mashan', 'kuaile', 'xiaowei']) {
+      fireEvent.change(screen.getByLabelText('正文字体'), { target: { value: font } });
+      await waitFor(() => expect(document.documentElement.getAttribute('data-letter-font')).toBe(font));
+    }
+  });
+
+  it('字体下拉包含印刷体与手写体两组，共 6 项', () => {
+    logout();
+    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+
+    const select = screen.getByLabelText('正文字体') as HTMLSelectElement;
+    expect(select.querySelectorAll('option')).toHaveLength(6);
+    const groups = Array.from(select.querySelectorAll('optgroup')).map((g) => g.label);
+    expect(groups).toEqual(['印刷体', '手写体', '系统']);
+  });
 });
 
 describe('写信页 · 正文字号', () => {
-  it('默认选中中字号，写入 html[data-letter-size]', async () => {
+  it('默认字号写入 html[data-letter-size] 与 CSS 变量', async () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    const medium = screen.getByLabelText('中号') as HTMLInputElement;
-    expect(medium.checked).toBe(true);
-    await waitFor(() => expect(document.documentElement.getAttribute('data-letter-size')).toBe('md'));
+    const slider = screen.getByLabelText('正文字号') as HTMLInputElement;
+    expect(slider.type).toBe('range');
+    expect(Number(slider.value)).toBe(DEFAULT_LETTER_SIZE);
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute('data-letter-size')).toBe(String(DEFAULT_LETTER_SIZE)),
+    );
+    expect(document.documentElement.style.getPropertyValue('--font-letter-body')).toBe(
+      `${DEFAULT_LETTER_SIZE}px`,
+    );
   });
 
-  it('切到小字号后属性与持久化都更新', async () => {
+  it('滑块只限制最小 / 最大，中间任意整数都能选', async () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    fireEvent.click(screen.getByLabelText('小号'));
+    const slider = screen.getByLabelText('正文字号') as HTMLInputElement;
+    expect(Number(slider.min)).toBe(LETTER_SIZE_MIN);
+    expect(Number(slider.max)).toBe(LETTER_SIZE_MAX);
+    expect(Number(slider.step)).toBe(1);
 
-    await waitFor(() => expect(document.documentElement.getAttribute('data-letter-size')).toBe('sm'));
-    expect(window.localStorage.getItem('yixin-letter-size')).toBe('sm');
+    // 取一个三档时代不存在的中间值：21
+    fireEvent.change(slider, { target: { value: '21' } });
+
+    await waitFor(() => expect(document.documentElement.getAttribute('data-letter-size')).toBe('21'));
+    expect(window.localStorage.getItem('yixin-letter-size')).toBe('21');
+    expect(document.documentElement.style.getPropertyValue('--font-letter-body')).toBe('21px');
   });
 
-  it('切到大字号后属性更新', async () => {
+  it('越界输入被钳制到上下限', async () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    fireEvent.click(screen.getByLabelText('大号'));
+    const slider = screen.getByLabelText('正文字号') as HTMLInputElement;
+    fireEvent.change(slider, { target: { value: '99' } });
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute('data-letter-size')).toBe(String(LETTER_SIZE_MAX)),
+    );
 
-    await waitFor(() => expect(document.documentElement.getAttribute('data-letter-size')).toBe('lg'));
-    expect(window.localStorage.getItem('yixin-letter-size')).toBe('lg');
+    fireEvent.change(slider, { target: { value: '1' } });
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute('data-letter-size')).toBe(String(LETTER_SIZE_MIN)),
+    );
   });
 });
 
@@ -298,6 +434,42 @@ describe('写信页 · 版式', () => {
     await waitFor(() =>
       expect(document.documentElement.getAttribute('data-letter-layout')).toBe('horizontal'),
     );
+  });
+});
+
+describe('写信页 · 每页列数', () => {
+  it('默认 8 列，写入 html[data-column-count]', async () => {
+    logout();
+    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+
+    const eight = screen.getByLabelText('8 列·疏朗') as HTMLInputElement;
+    expect(eight.checked).toBe(true);
+    await waitFor(() => expect(document.documentElement.getAttribute('data-column-count')).toBe('8'));
+  });
+
+  it('切到 10 列后属性、持久化与侧栏网格同步更新', async () => {
+    logout();
+    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+
+    fireEvent.click(screen.getByRole('tab', { name: '排版' }));
+    fireEvent.click(screen.getByLabelText('竖排'));
+    fireEvent.click(screen.getByLabelText('10 列·细密'));
+
+    await waitFor(() => expect(document.documentElement.getAttribute('data-column-count')).toBe('10'));
+    expect(window.localStorage.getItem('yixin-column-count')).toBe('10');
+    expect(screen.getByText(/10 列 × 每列/)).toBeTruthy();
+  });
+});
+
+describe('写信页 · 字数口径', () => {
+  it('侧栏按码点计数，emoji 只算 1 字', () => {
+    logout();
+    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+
+    const input = screen.getByRole('textbox', { name: '信件正文' }) as HTMLTextAreaElement;
+    fireEvent.input(input, { target: { value: '🙂好' } });
+
+    expect(screen.getByText('2 字')).toBeTruthy();
   });
 });
 

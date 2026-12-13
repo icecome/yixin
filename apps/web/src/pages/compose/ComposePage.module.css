@@ -12,9 +12,13 @@
   flex-direction: column;
   gap: var(--space-2);
   /* 吃满 main 的剩余高度：AppShell 在 /compose 用 fill 模式，
-   * main 是 flex 列且高度确定，这里 flex:1 才能把「一屏一页」落到实处。 */
-  flex: 1;
-  min-height: 0;
+   * main 是 flex 列且高度确定，这里 flex:1 才能把「一屏一页」落到实处。
+   *
+   * 不写 min-height: 0 —— flex 项默认 min-height:auto 等于「内容最小高度」，
+   * 正是我们需要的：浏览器放大后一屏装不下整张纸时，页面被内容撑高、
+   * 由文档滚动承接，而不是把纸张压扁、让它与侧栏互相覆盖。
+   */
+  flex: 1 1 auto;
 }
 
 .head {
@@ -94,17 +98,44 @@
   font-size: var(--font-size-sm);
 }
 
+/* 侧栏草稿条：常驻在侧栏顶部。
+ * 320px 栏宽装不下「状态 + 时间 + 恢复 + 丢弃」四段，横排会被 flex-wrap 折到条外，
+ * 再被 sideCard 的 overflow 裁掉（表现为「恢复草稿」消失却仍有状态文案）。
+ * 因此固定两行：首行状态，次行操作；时间戳不占位，放 title 里。 */
 .draftBar {
   flex-shrink: 0;
   display: flex;
-  align-items: center;
-  gap: var(--space-3);
+  flex-direction: column;
+  gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
+}
+
+.draftState {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 有残留草稿时：提示文字与两个操作同一行，文字可截断，按钮不收缩 */
+.draftActions {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.draftWhen {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
 }
 
 .draftAction {
@@ -124,10 +155,18 @@
 
 /* ── 写作视图：纸张列 + 侧栏 ── */
 .body {
-  display: grid;
-  /* 纸张列 auto：宽度由纸张撑开，纸与侧栏紧邻，整组居中。
-   * 纸张宽度只由高度派生（见 use-sheet-size），不读列宽，因此没有循环依赖。 */
-  grid-template-columns: auto 320px;
+  display: flex;
+  /*
+   * 用 flex 而不是 grid，并把侧栏做成「绝对定位填充」。
+   *
+   * 侧栏表单在小窗口下比一屏还高（1280×720 实测 675px），而纸张只需 550。
+   * 无论 grid 用 auto 还是 1fr，侧栏的内容高度都会参与行高计算：
+   *   - auto：行高被侧栏撑到 675，页面多出一条滚动条；
+   *   - 1fr ：行高被压到可用高度，纸张与侧栏一起变形。
+   * 让侧栏脱离常规流（.sideCard 绝对定位 + .side 相对定位）后，
+   * 它的内容不再参与任何高度计算，行高只由纸张列决定；
+   * 侧栏在自己的高度内滚动。
+   */
   gap: var(--space-4);
   align-items: stretch;
   justify-content: center;
@@ -138,8 +177,19 @@
 .composerColumn {
   display: flex;
   flex-direction: column;
-  /* 纸张宽度由高度按 B5 比例派生，通常比列宽窄；
-   * 居中让左右留白均分，避免「纸挤在左边、右边一大片空」。 */
+  /*
+   * 收缩到内容宽度，而不是吃掉剩余全部宽度。
+   *
+   * 纸张宽度由纸高按比例派生，通常比这一列窄很多：flex:1 时列宽 800、
+   * 纸宽只有 541，多出来的 259px 全变成「纸与侧栏之间的空白」（实测
+   * 纸右缘 848、侧栏左缘 968，中间空 120px）。
+   * 改成 flex:0 1 auto 后列宽 = 工具条 + 纸宽，body 的 justify-content:center
+   * 再把「纸 + 侧栏」整体居中，间距回到一个 --space-4。
+   *
+   * 不会引发「纸宽 → 列宽 → 纸宽」的循环：slot.clientWidth 只用于限制纸宽
+   * 上限（宽度 × √2），列收缩后上限仍大于按纸高算出的宽度，取值不变。
+   */
+  flex: 0 1 auto;
   align-items: center;
   min-height: 0;
   min-width: 0;
@@ -147,17 +197,28 @@
 
 /* ── 预览视图 ── */
 .previewBody {
-  display: flex;
+  display: grid;
+  /* 与写作视图同理：用 1fr 单列而不是 flex 居中。
+   * flex + justify-content:center 时容器的宽度由纸张（内容）决定，
+   * 而纸张宽度又由槽位宽度推导，形成「纸宽 → 容器宽 → 纸宽」的循环：
+   * 实测预览态槽位被撑到 522，纸想画 522 宽却被父级压回 400，
+   * 正文按 522 排版、溢出纸面 85px（末字跑到框线外）。
+   * 1fr 让轨道宽度只由页面容器决定，循环被切断。 */
+  grid-template-columns: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
-  align-items: stretch;
-  justify-content: center;
+  justify-items: stretch;
 }
 
 /* ── 侧栏 ── */
 .side {
   display: flex;
   flex-direction: column;
+  /* 固定宽度；高度由 .body 的 stretch 给出，内部再滚动。
+   * position:relative 供 .sideCard 绝对定位填充。 */
+  flex: 0 0 320px;
+  width: 320px;
+  position: relative;
   min-height: 0;
   min-width: 0;
 }
@@ -166,8 +227,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  /* 侧栏不超视口：内容多时自身滚动，不把页面撑高 */
-  min-height: 0;
+  /* 绝对定位填充侧栏：表单内容再长也不参与行高计算，
+   * 纸张列因此永远决定整页高度（见 .body 的注释）。 */
+  position: absolute;
+  inset: 0;
   overflow-y: auto;
   padding: var(--space-4);
   background: var(--bg-surface);
@@ -237,7 +300,10 @@
 .sideBody {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  /* gap 取 space-2：7 组控件按 space-3 排会多出 28px，
+   * 恰好把整块顶出可视高度、逼出一条滚动条。
+   * 字体改为下拉后控件更矮，进一步收到 space-2 仍有余量。 */
+  gap: var(--space-2);
   min-height: 0;
   overflow-y: auto;
 }
@@ -248,6 +314,8 @@
   padding: 0;
   border: 0;
 }
+
+
 
 .fontOptions {
   display: grid;
@@ -278,11 +346,17 @@
   background: var(--accent-soft);
 }
 
+/* 版式 / 列数选项：三列卡片网格（字号已改为滑块，不再用这个类） */
 .sizeOptions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
   margin-top: var(--space-1);
+}
+
+/* 列数只有两档，复用卡片样式但排成两列 */
+.columnOptions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .sizeOption,
@@ -307,18 +381,79 @@
   background: var(--accent-soft);
 }
 
-/* 字号样张只表达「大小」，不吃正文字体：否则换正文字体会连带改变侧栏观感 */
-.sizeSample {
+.columnSample {
   font-family: var(--font-sans);
-  line-height: 1.1;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
   color: var(--text-primary);
 }
 
-/* 纸张选择：4 列，缩略图只表达颜色 */
+/* ═══ 正文字号滑块 ═══
+ * 只限制最小 / 最大，中间任意整数可选。滑块两端标出上下限，
+ * 下方用实时字号的「字」样张 + 数值读数，让调节有即时反馈。 */
+.sizeSlider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.sizeSliderMark {
+  flex-shrink: 0;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.sizeRange {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.sizeRange:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.sizeReadout {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  /* 读数只有一行文字，不需要预留 30px：紧贴滑块下方即可，
+   * 7 组控件累计省下的高度正好让侧栏不出滚动条。 */
+  margin: 2px 0 0;
+  min-height: 0;
+}
+
+/* 样张只表达「大小」，不吃正文字体：否则换正文字体会连带改变侧栏观感 */
+.sizePreview {
+  font-family: var(--font-sans);
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.sizeValue {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+/* 纸色选择：单行 7 列。
+ *
+ * 7 种纸色排成一行而不是两行：两行要多占 88px，正好把侧栏顶出可视高度。
+ * 卡片宽度约 40px，够放两字标签；缩略图缩到 20×24 仍能分辨颜色。 */
 .paperGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
   margin-top: var(--space-1);
 }
 
@@ -328,7 +463,8 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: var(--space-1);
+  /* 单行 7 列后横向空间只剩约 40px，内边距必须收窄，否则标签换行 */
+  padding: 4px 2px;
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
@@ -344,13 +480,46 @@
   background: var(--accent-soft);
 }
 
-/* 纸张缩略：色块 + 同色边框，表达纸面颜色 */
+/* 纸色缩略：只有色块 + 同色边框，表达纸面颜色。
+ * 框型与界栏已拆成独立控件，缩略图不再重复表达这两维。 */
 .paperSwatch {
-  width: 28px;
-  height: 34px;
+  width: 20px;
+  height: 24px;
   border-style: solid;
   border-width: 2px;
   border-radius: 1px;
+  background-repeat: repeat;
+}
+
+/* 缩略图底纹与真实纸面同构：横线 / 方格 / 点阵 / 无格。
+ * 用固定的 7px 间距，与纸面实际 pitch 无关——缩略图只表达「有没有格」。 */
+.paperSwatch[data-pattern='ruled'] {
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 5px,
+    currentColor 5px,
+    currentColor 6px,
+    transparent 6px,
+    transparent 7px
+  );
+  background-size: 100% 7px;
+}
+
+.paperSwatch[data-pattern='grid'] {
+  background-image:
+    linear-gradient(to bottom, transparent 0, transparent 5px, currentColor 5px, currentColor 6px, transparent 6px, transparent 7px),
+    linear-gradient(to right, transparent 0, transparent 5px, currentColor 5px, currentColor 6px, transparent 6px, transparent 7px);
+  background-size: 7px 7px, 7px 7px;
+}
+
+.paperSwatch[data-pattern='dot'] {
+  background-image: radial-gradient(circle at center, currentColor 0, currentColor 1px, transparent 1px);
+  background-size: 6px 6px;
+}
+
+.paperSwatch[data-pattern='blank'] {
+  background-image: none;
 }
 
 /* 版式示意：横排「字」正立，竖排「字」竖写 */
@@ -379,8 +548,7 @@
   white-space: nowrap;
 }
 
-.fontRadio:focus-visible + .fontSample,
-.fontRadio:focus-visible + .sizeSample {
+.fontRadio:focus-visible + .fontSample {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: 2px;
@@ -511,12 +679,45 @@
 }
 
 @media (max-width: 1023px) {
+  /* 窄屏改上下堆叠：侧栏不再是「绝对定位的旁挂栏」，必须回到常规流，
+   * 否则 .side 的固定 320px 宽与绝对定位会让纸张列被挤成一条。 */
   .body {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: stretch;
+    /* 堆叠后高度必须由内容决定，不能继续 flex:1 吃满：
+     * 浏览器放大到 250% 时一屏只剩 133px，纸张被压到 0 后溢出，
+     * 覆盖在下方侧栏上——用户看到「写信框压在信件信息卡上」正是这个。
+     * 改 auto 后整页由纸张高度撑开，文档滚动。 */
+    flex: 0 0 auto;
+  }
+
+  .composerColumn {
+    /* 不再允许收缩：列高 = 纸张 + 翻页器（工具栏已移到纸张左侧，不占高度） */
+    flex: 0 0 auto;
+    min-height: auto;
   }
 
   .side {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 0;
+    /* 高度由卡片自己约束：这里若写 max-height，卡片再写 height:100%
+     * 会解析成 auto（父级高度是 auto），表单就整段摊开、
+     * 把文档撑到 1395px 并留下大片空白。 */
+    max-height: none;
+  }
+
+  .sideCard {
+    /* relative 而不是 static：卡片里有绝对定位的隐藏 file input，
+     * 没有定位祖先时它会以「初始包含块」为参照，把文档撑到 1395px
+     * （正文只有 931px），页面底部出现一大片空白。
+     * relative 让这些绝对定位子元素留在卡片内、随卡片一起滚动。 */
+    position: relative;
+    inset: auto;
+    height: auto;
+    /* 堆叠时卡片自己限高并内部滚动，避免表单把页面撑长 */
     max-height: 42vh;
+    overflow-y: auto;
   }
 }
 

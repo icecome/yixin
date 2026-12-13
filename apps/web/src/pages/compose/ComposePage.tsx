@@ -29,18 +29,46 @@ import { LetterComposer } from '../../components/LetterComposer/LetterComposer';
 import type { EditorChangePayload } from '../../components/LetterComposer/types';
 import { LetterPaper } from '../../components/LetterPaper/LetterPaper';
 import { readErrorMessage } from '../../lib/http';
-import { LETTER_FONT_OPTIONS, useLetterFont } from '../../features/letter-font/use-letter-font';
+import { countChars } from '../../lib/format';
+import {
+  LETTER_FONT_OPTIONS,
+  useLetterFont,
+  type LetterFont,
+} from '../../features/letter-font/use-letter-font';
 import { useCharAdvance } from '../../features/letter-font/use-char-advance';
+import {
+  COLUMN_COUNT_OPTIONS,
+  useColumnCount,
+} from '../../features/letter-font/use-column-count';
 import { LETTER_LAYOUT_OPTIONS, useLetterLayout } from '../../features/letter-font/use-letter-layout';
 import {
-  DEFAULT_PAPER_ID,
+  DEFAULT_PAPER_FRAME,
+  DEFAULT_PAPER_PATTERN,
+  DEFAULT_PAPER_TINT,
   fitSheet,
-  LETTER_FONT_SIZE_PX,
-  PAPER_PRESETS,
+  FRAME_OPTIONS,
+  PATTERN_OPTIONS,
+  PAPER_TINTS,
+  paperKeyOf,
   sizeOf,
+  type FrameStyle,
+  type PaperPattern,
   type PaperSize,
 } from '../../lib/paper-preset';
-import { LETTER_SIZE_OPTIONS, useLetterSize } from '../../features/letter-font/use-letter-size';
+import {
+  DEFAULT_LETTER_SIZE,
+  LETTER_SIZE_MAX,
+  LETTER_SIZE_MIN,
+  LETTER_SIZE_STEP,
+  useLetterSize,
+} from '../../features/letter-font/use-letter-size';
+import {
+  gapPxOf,
+  LETTER_GAP_MAX,
+  LETTER_GAP_MIN,
+  LETTER_GAP_STEP,
+  useLetterGap,
+} from '../../features/letter-font/use-letter-gap';
 import { useCreatePublicLetter, usePublicLetter } from '../../features/letters/public-api';
 import { useCurrentUser, useIsAuthenticated } from '../../features/session/use-session';
 import { readDraft, useDraft, useUnloadGuard } from './useDraft';
@@ -67,6 +95,8 @@ export function ComposePage() {
   const { letterFont, setLetterFont } = useLetterFont();
   const { letterSize, setLetterSize } = useLetterSize();
   const { letterLayout, setLetterLayout } = useLetterLayout();
+  const { columnCount, setColumnCount } = useColumnCount();
+  const { letterGap, setLetterGap } = useLetterGap();
 
   const [title, setTitle] = useState('');
   const [toEmail, setToEmail] = useState('');
@@ -82,14 +112,20 @@ export function ComposePage() {
   const [replyLoaded, setReplyLoaded] = useState(false);
   const [mode, setMode] = useState<'write' | 'preview'>('write');
   const [sidePanel, setSidePanel] = useState<'info' | 'layout'>('info');
-  const [paperId, setPaperId] = useState<string>(DEFAULT_PAPER_ID);
+  // 纸张拆成三个正交维度：纸色 / 框型 / 界栏。
+  // 旧版是一维预设表，6 色 × 2 框型 = 14 张卡，侧栏因此出现滚动条。
+  const [paperTint, setPaperTint] = useState<string>(DEFAULT_PAPER_TINT);
+  const [paperFrame, setPaperFrame] = useState<FrameStyle>(DEFAULT_PAPER_FRAME);
+  const [paperPattern, setPaperPattern] = useState<PaperPattern>(DEFAULT_PAPER_PATTERN);
+  const paperId = paperKeyOf(paperTint, paperFrame, paperPattern);
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
-  const [draftBanner, setDraftBanner] = useState<{ savedAt: string } | null>(null);
+  // 侧栏草稿块常驻：有残留时显示恢复入口，没有时只显示保存状态
+  const [storedDraftAt, setStoredDraftAt] = useState<string | null>(null);
 
   // 纸张尺寸：由写作视图量出后回传，预览沿用同一个对象，切换视图纸张不跳。
   // 预览的工具栏更少，若各自按自身空间算，纸一定会变大。
   const [paperSize, setPaperSize] = useState<PaperSize>(() =>
-    sizeOf(fitSheet(620, LETTER_FONT_SIZE_PX.md)),
+    sizeOf(fitSheet(620, DEFAULT_LETTER_SIZE)),
   );
   const handleSizeChange = useCallback((next: PaperSize) => {
     setPaperSize((prev) =>
@@ -98,16 +134,13 @@ export function ComposePage() {
   }, []);
 
   // 竖排的单字步进不等于字号，必须与写作视图量同一份，否则侧栏行列数与实际纸面不一致
-  const charAdvance = useCharAdvance(
-    LETTER_FONT_SIZE_PX[letterSize],
-    letterLayout,
-    'var(--font-letter)',
-  );
+  const charAdvance = useCharAdvance(letterSize, letterLayout, 'var(--font-letter)');
 
   /** 当前纸面的网格：侧栏展示「几行 × 每行几字」。 */
   const sheetGrid = useMemo(
-    () => fitSheet(paperSize.height, LETTER_FONT_SIZE_PX[letterSize], letterLayout, charAdvance),
-    [paperSize, letterSize, letterLayout, charAdvance],
+    () =>
+      fitSheet(paperSize.height, letterSize, letterLayout, charAdvance, columnCount, undefined, letterGap),
+    [paperSize, letterSize, letterLayout, charAdvance, columnCount, letterGap],
   );
 
   // 回信：按编号拉取原信，预填收件人与引用块
@@ -116,17 +149,16 @@ export function ComposePage() {
   const fromEmail = authenticated ? user?.email ?? '当前账号邮箱' : '匿名访客';
   const ownerId = authenticated ? user?.id ?? null : null;
 
-  // 草稿：进页面先看有没有残留，有则提示恢复
+  // 草稿：进页面先看有没有残留，有则在侧栏给出恢复入口
   useEffect(() => {
     if (replyTo !== null) return; // 回信不复用旧草稿，避免引用块串味
-    const stored = readDraft(ownerId);
-    if (stored === null) return;
-    setDraftBanner({ savedAt: stored.savedAt });
+    setStoredDraftAt(readDraft(ownerId)?.savedAt ?? null);
   }, [ownerId, replyTo]);
 
   const { savedAt } = useDraft({
     ownerId,
-    enabled: draftBanner === null,
+    // 有未关闭的残留草稿时暂停自动保存，避免覆盖掉待恢复的内容
+    enabled: storedDraftAt === null,
     payload: { title, toEmail, contactEmail, signature, html, text },
   });
 
@@ -136,7 +168,7 @@ export function ComposePage() {
   const restoreDraft = useCallback(() => {
     const stored = readDraft(ownerId);
     if (stored === null) {
-      setDraftBanner(null);
+      setStoredDraftAt(null);
       return;
     }
     setTitle(stored.title);
@@ -146,7 +178,7 @@ export function ComposePage() {
     setHtml(stored.html);
     setText(stored.text);
     setInitialHtml(stored.html.length > 0 ? stored.html : undefined);
-    setDraftBanner(null);
+    setStoredDraftAt(null);
   }, [ownerId]);
 
   useEffect(() => {
@@ -243,12 +275,14 @@ export function ComposePage() {
     return '已预填原信内容，回信将引用原文。';
   }, [replyTo, replyQuery.isError, replyQuery.isLoading]);
 
-  const draftHint = useMemo(() => {
-    if (draftBanner === null) return null;
-    return `发现 ${formatDraftTime(draftBanner.savedAt)} 的草稿`;
-  }, [draftBanner]);
+  const draftHint = useMemo(
+    () => (storedDraftAt !== null ? `发现 ${formatDraftTime(storedDraftAt)} 的草稿` : null),
+    [storedDraftAt],
+  );
 
-  const savedHint = savedAt !== null ? '草稿已保存' : null;
+  // 有残留草稿时自动保存是暂停的（见 useDraft 的 enabled），此时报「未保存」是误导：
+  // 用户当下关心的是「有东西可以恢复」，不是这一秒有没有落盘。
+  const savedHint = storedDraftAt !== null ? '有待恢复的草稿' : savedAt !== null ? '草稿已保存' : '尚未开始保存';
 
   return (
     <div className={styles.page}>
@@ -283,32 +317,20 @@ export function ComposePage() {
 
       {replyHint !== null ? <p className={styles.replyHint}>{replyHint}</p> : null}
 
-      {draftHint !== null ? (
-        <div className={styles.draftBar} role="status">
-          <span>{draftHint}</span>
-          <button type="button" className={styles.draftAction} onClick={restoreDraft}>
-            继续写
-          </button>
-          <button type="button" className={styles.draftAction} onClick={() => setDraftBanner(null)}>
-            丢弃
-          </button>
-        </div>
-      ) : null}
-
       {/* 预览与写作同时挂载，用 hidden 切换：
           卸载 LetterComposer 会销毁编辑器内核状态，切回时内容与撤销栈全丢。
           两个视图都是「切换」而不是「追加」，[hidden] 在 global.css 里强制 display:none。 */}
       <div className={styles.body} hidden={mode !== 'write'}>
         <div className={styles.composerColumn}>
           <LetterComposer
-            title={title}
-            onTitleChange={setTitle}
             onChange={handleEditorChange}
             initialHtml={initialHtml}
             bodyError={errors.body}
             disabled={createMutation.isPending}
             letterSize={letterSize}
             letterLayout={letterLayout}
+            columnCount={columnCount}
+            letterGap={letterGap}
             paperId={paperId}
             onSizeChange={handleSizeChange}
           />
@@ -316,11 +338,31 @@ export function ComposePage() {
 
         <aside className={styles.side}>
           <form className={styles.sideCard} onSubmit={handleSubmit} noValidate>
+            {/* 草稿状态常驻：保存提醒与恢复入口并排，不随「信件信息 / 排版」切换 */}
+            <div className={styles.draftBar} role="status">
+              <span className={styles.draftState}>{savedHint}</span>
+              {draftHint !== null ? (
+                <span className={styles.draftActions}>
+                  <span className={styles.draftWhen}>{draftHint}</span>
+                  <button type="button" className={styles.draftAction} onClick={restoreDraft}>
+                    恢复草稿
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.draftAction}
+                    onClick={() => setStoredDraftAt(null)}
+                  >
+                    丢弃
+                  </button>
+                </span>
+              ) : null}
+            </div>
+
             {/* 字数与网格：写在侧栏而不是纸张下方，纸张下方只留翻页器 */}
             <p className={styles.sideMeta}>
-              <span className={styles.sideMetaCount}>{text.length} 字</span>
+              <span className={styles.sideMetaCount}>{countChars(text)} 字</span>
               <span className={styles.sideMetaGrid}>
-                {sheetGrid.lines} {letterLayout === 'vertical' ? '列' : '行'} × {sheetGrid.perLine} 字
+                {sheetGrid.lines} {letterLayout === 'vertical' ? '列 × 每列' : '行 × 每行'} {sheetGrid.perLine} 字
               </span>
             </p>
 
@@ -346,89 +388,177 @@ export function ComposePage() {
             </div>
 
             <div className={styles.sideBody} hidden={sidePanel !== 'layout'}>
+              {/* 字体改为下拉菜单：卡片式排不下 7 款（侧栏会出现滚动条），
+                  且卡片只能给两个字做样张，毛笔字体看不出笔锋。
+                  下拉项的样张用该字体自身渲染整句「见字如面」，
+                  选中项的预览行也用它，切换后立刻能看到实际效果。 */}
               <fieldset className={styles.fontField}>
                 <legend className={styles.label}>正文字体</legend>
-                <div className={styles.fontOptions}>
-                  {LETTER_FONT_OPTIONS.map((option) => (
-                    <label
-                      key={option.value}
-                      className={letterFont === option.value ? styles.fontOptionActive : styles.fontOption}
-                    >
-                      <input
-                        type="radio"
-                        name="letter-font"
-                        className={styles.fontRadio}
-                        value={option.value}
-                        checked={letterFont === option.value}
-                        onChange={() => setLetterFont(option.value)}
-                      />
-                      <span className={styles.fontSample} style={{ fontFamily: option.sampleFamily }}>
-                        见字如面
-                      </span>
-                      <span className={styles.fontLabel}>{option.label}</span>
-                    </label>
+                <select
+                  className={styles.fontSelect}
+                  aria-label="正文字体"
+                  value={letterFont}
+                  onChange={(event) => setLetterFont(event.currentTarget.value as LetterFont)}
+                >
+                  {(['印刷体', '手写体', '系统'] as const).map((group) => (
+                    <optgroup key={group} label={group}>
+                      {LETTER_FONT_OPTIONS.filter((option) => option.group === group).map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
-                </div>
+                </select>
+                <p
+                  className={styles.fontPreview}
+                  style={{
+                    fontFamily:
+                      LETTER_FONT_OPTIONS.find((option) => option.value === letterFont)?.sampleFamily ??
+                      'var(--font-sans)',
+                  }}
+                  aria-hidden="true"
+                >
+                  见字如面
+                </p>
               </fieldset>
 
               <fieldset className={styles.fontField}>
                 <legend className={styles.label}>正文字号</legend>
-                <div className={styles.sizeOptions}>
-                  {LETTER_SIZE_OPTIONS.map((option) => (
+                {/*
+                 * 滑块而非三档：只限制最小 / 最大，中间任意整数可选。
+                 * 几何内核的每条约束（charStep ≥ advance、内容总宽 ≤ 跨度 −
+                 * SAFE_SLACK）都与字号是否连续无关，所以任意字号都不会重叠，
+                 * 只有「每行字数」随字号连续变化。
+                 */}
+                <div className={styles.sizeSlider}>
+                  <span className={styles.sizeSliderMark} aria-hidden="true">
+                    {LETTER_SIZE_MIN}
+                  </span>
+                  <input
+                    type="range"
+                    className={styles.sizeRange}
+                    min={LETTER_SIZE_MIN}
+                    max={LETTER_SIZE_MAX}
+                    step={LETTER_SIZE_STEP}
+                    value={letterSize}
+                    aria-label="正文字号"
+                    aria-valuetext={`${letterSize} 像素`}
+                    onChange={(event) => setLetterSize(Number(event.currentTarget.value))}
+                  />
+                  <span className={styles.sizeSliderMark} aria-hidden="true">
+                    {LETTER_SIZE_MAX}
+                  </span>
+                </div>
+                <p className={styles.sizeReadout}>
+                  <span className={styles.sizeValue}>{letterSize} px</span>
+                </p>
+              </fieldset>
+
+              <fieldset className={styles.fontField}>
+                <legend className={styles.label}>字距</legend>
+                {/*
+                 * 字距是「字间空隙 / 字号」的比例，不是固定像素：换字号后
+                 * 字距跟着等比缩放，观感不变。下限就是防重叠的物理下界
+                 * （0.18em），因此无论怎么拖都不会让笔画交叠；调大只会让
+                 * 每行排得少一些、格子更疏朗。
+                 */}
+                <div className={styles.sizeSlider}>
+                  <span className={styles.sizeSliderMark} aria-hidden="true">
+                    紧
+                  </span>
+                  <input
+                    type="range"
+                    className={styles.sizeRange}
+                    min={LETTER_GAP_MIN}
+                    max={LETTER_GAP_MAX}
+                    step={LETTER_GAP_STEP}
+                    value={letterGap}
+                    aria-label="字距"
+                    aria-valuetext={`${gapPxOf(letterGap, letterSize)} 像素`}
+                    onChange={(event) => setLetterGap(Number(event.currentTarget.value))}
+                  />
+                  <span className={styles.sizeSliderMark} aria-hidden="true">
+                    疏
+                  </span>
+                </div>
+                <p className={styles.sizeReadout}>
+                  <span className={styles.sizeValue}>{gapPxOf(letterGap, letterSize)} px</span>
+                </p>
+              </fieldset>
+
+              {/* 纸张拆三维：纸色 × 框型 × 界栏。
+                  旧版是一维预设表，6 色 × 2 框型 = 14 张卡，侧栏因此出现
+                  滚动条。三者本来正交——换颜色不该改框型，换框型不该改颜色——
+                  拆开后卡片总数 7 + 3 + 2 = 12 个，但每行更紧凑、无滚动。 */}
+              <fieldset className={styles.fontField}>
+                <legend className={styles.label}>纸色</legend>
+                <div className={styles.paperGrid}>
+                  {PAPER_TINTS.map((tint) => (
                     <label
-                      key={option.value}
-                      className={letterSize === option.value ? styles.sizeOptionActive : styles.sizeOption}
+                      key={tint.id}
+                      className={paperTint === tint.id ? styles.paperOptionActive : styles.paperOption}
+                      title={tint.name}
                     >
                       <input
                         type="radio"
-                        name="letter-size"
+                        name="paper-tint"
                         className={styles.fontRadio}
-                        value={option.value}
-                        aria-label={`${option.label}号`}
-                        checked={letterSize === option.value}
-                        onChange={() => setLetterSize(option.value)}
+                        value={tint.id}
+                        aria-label={tint.name}
+                        checked={paperTint === tint.id}
+                        onChange={() => setPaperTint(tint.id)}
                       />
-                      <span className={styles.sizeSample} style={{ fontSize: option.sampleSize }}>
-                        字
-                      </span>
-                      <span className={styles.fontLabel}>{option.label}</span>
+                      <span
+                        className={styles.paperSwatch}
+                        style={{ borderColor: tint.tint, backgroundColor: tint.bgColor }}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.fontLabel}>{tint.name}</span>
                     </label>
                   ))}
                 </div>
               </fieldset>
 
               <fieldset className={styles.fontField}>
-                <legend className={styles.label}>纸张</legend>
-                <div className={styles.paperGrid}>
-                  {PAPER_PRESETS.map((preset) => (
+                <legend className={styles.label}>框型</legend>
+                <div className={styles.sizeOptions}>
+                  {FRAME_OPTIONS.map((option) => (
                     <label
-                      key={preset.id}
-                      className={paperId === preset.id ? styles.paperOptionActive : styles.paperOption}
-                      title={preset.name}
+                      key={option.id}
+                      className={paperFrame === option.id ? styles.sizeOptionActive : styles.sizeOption}
                     >
                       <input
                         type="radio"
-                        name="paper-preset"
+                        name="paper-frame"
                         className={styles.fontRadio}
-                        value={preset.id}
-                        aria-label={preset.name}
-                        checked={paperId === preset.id}
-                        onChange={() => setPaperId(preset.id)}
+                        value={option.id}
+                        checked={paperFrame === option.id}
+                        onChange={() => setPaperFrame(option.id)}
                       />
-                      <span
-                        className={styles.paperSwatch}
-                        style={{
-                          borderColor: preset.tint,
-                          borderWidth: preset.frame === 'double' ? 3 : 2,
-                          backgroundColor: preset.bgColor,
-                          boxShadow:
-                            preset.frame === 'double'
-                              ? `inset 0 0 0 1px ${preset.tint}`
-                              : undefined,
-                        }}
-                        aria-hidden="true"
+                      {option.name}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className={styles.fontField}>
+                <legend className={styles.label}>界栏</legend>
+                <div className={styles.sizeOptions}>
+                  {PATTERN_OPTIONS.map((option) => (
+                    <label
+                      key={option.id}
+                      className={paperPattern === option.id ? styles.sizeOptionActive : styles.sizeOption}
+                    >
+                      <input
+                        type="radio"
+                        name="paper-pattern"
+                        className={styles.fontRadio}
+                        value={option.id}
+                        checked={paperPattern === option.id}
+                        onChange={() => setPaperPattern(option.id)}
                       />
-                      <span className={styles.fontLabel}>{preset.name}</span>
+                      {option.name}
                     </label>
                   ))}
                 </div>
@@ -463,9 +593,48 @@ export function ComposePage() {
                   ))}
                 </div>
               </fieldset>
+
+              <fieldset className={styles.fontField} aria-label="每页列数">
+                <legend className={styles.label}>每页列数</legend>
+                <div className={`${styles.sizeOptions} ${styles.columnOptions}`}>
+                  {COLUMN_COUNT_OPTIONS.map((option) => (
+                    <label
+                      key={option.value}
+                      className={columnCount === option.value ? styles.sizeOptionActive : styles.sizeOption}
+                    >
+                      <input
+                        type="radio"
+                        name="letter-column-count"
+                        className={styles.fontRadio}
+                        value={option.value}
+                        aria-label={`${option.label}·${option.hint}`}
+                        checked={columnCount === option.value}
+                        onChange={() => setColumnCount(option.value)}
+                      />
+                      <span className={styles.columnSample}>{option.label}</span>
+                      <span className={styles.fontLabel}>{option.hint}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             </div>
 
             <div className={styles.sideBody} hidden={sidePanel !== 'info'}>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="letter-title">
+                  标题（选填）
+                </label>
+                <input
+                  id="letter-title"
+                  className={styles.input}
+                  value={title}
+                  maxLength={100}
+                  placeholder="给这封信起个名字（选填）"
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+                <p className={styles.hint}>仅用于信箱与回信识别，不会印在信纸上。</p>
+              </div>
+
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="signature">
                   落款
@@ -583,15 +752,12 @@ export function ComposePage() {
                 </button>
               </div>
             ) : null}
-
-            {savedHint !== null ? <p className={styles.hint}>{savedHint}</p> : null}
           </form>
         </aside>
       </div>
 
       <div className={styles.previewBody} hidden={mode !== 'preview'}>
         <LetterPaper
-          title={title}
           contentHtml={html}
           contentText={text}
           signature={signature}
@@ -599,7 +765,10 @@ export function ComposePage() {
           toEmail={toEmail.trim().length > 0 ? toEmail.trim() : '尚未填写收件邮箱'}
           letterSize={letterSize}
           letterLayout={letterLayout}
+          columnCount={columnCount}
+          letterGap={letterGap}
           paperId={paperId}
+          size={paperSize}
           attachments={attachments.map((item) => ({
             id: item.id,
             url: item.url,
