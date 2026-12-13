@@ -6,10 +6,18 @@
  * 若按「总字数 ÷ 每行字数」切页，多段落的一页会实际渲染出更多行，
  * 于是第 N 页的文字就会与背景界栏线错位——这正是之前的 bug。
  *
- * 这里改为逐块累计行数：
- *   块的行数 = ceil(块字数 / 每行字数)，最少 1 行
- *   页的行数 = 该页所有块的行数之和，不得超过可用行数
- * 与浏览器实际排版一致，因此每页文字永远落在界栏线以内。
+ * ═══ 为什么先拍平成「视觉行」再装页 ═══
+ * 旧实现逐块累计行数，一段放不进当前页剩余行数就**整段推到下一页**。
+ * 这会让当前页尾部空着：实测每页 8 行时，「段1 占 7 行 + 段2 占 2 行」
+ * 会把段 2 整段推走，页 1 只用了 7/8 行；页尾连续留白累积起来，
+ * 就是用户看到的「预览里有很多空换行」。
+ *
+ * 新实现分两步：
+ *   1) 把每个块按每行字数切成「视觉行」，得到一个与写作视图
+ *      `visualRows` 完全同构的行序列（块边界也占行，空段落占 1 行）；
+ *   2) 按每页行数装页，**允许一个块跨页**——页尾剩几行就填几行，
+ *      剩下的接到下一页。
+ * 这样每页的行数恒定填满，且与写作视图的排版逐行对齐。
  */
 
 import { type Sheet, textGrid } from './paper-preset';
@@ -63,6 +71,39 @@ function openingTagOf(blockHtml: string): string {
   return blockHtml;
 }
 
+/** 一个块被拍平后的一段：同一块内连续的若干视觉行。 */
+interface BlockSlice {
+  /** 该段来自第几个块：只有同源的相邻片段才能合并回同一个标签 */
+  block: number;
+  /** 该段的开标签（含属性），用于重建 HTML */
+  openTag: string;
+  /** 该段的闭标签 */
+  closeTag: string;
+  /** 该段的文本（可能是一个块的片段） */
+  text: string;
+  /** 该段占几行 */
+  lines: number;
+}
+
+/** 把一个块拍平成若干「视觉行组」；每个组最多 perLine 字。 */
+function sliceBlock(block: Element, index: number, perLine: number): BlockSlice[] {
+  const blockHtml = block.outerHTML;
+  const openTag = openingTagOf(blockHtml);
+  const closeTag = `</${block.tagName.toLowerCase()}>`;
+  const text = block.textContent ?? '';
+  const chars = Array.from(text);
+  // 空段落（<p><br></p>）保留 1 行，否则会与写作视图的行数对不上
+  if (chars.length === 0) {
+    return [{ block: index, openTag, closeTag, text: '', lines: 1 }];
+  }
+  const slices: BlockSlice[] = [];
+  for (let i = 0; i < chars.length; i += perLine) {
+    const slice = chars.slice(i, i + perLine).join('');
+    slices.push({ block: index, openTag, closeTag, text: slice, lines: 1 });
+  }
+  return slices;
+}
+
 /**
  * 纯文本分页：按行切，尽量在换行处断开。
  *
@@ -99,7 +140,7 @@ export function paginateText(text: string, perLine: number, linesPerPage: number
 }
 
 /**
- * HTML 分页：逐块累计行数，超过可用行数就开新页。
+ * HTML 分页：块拍平成视觉行后按页装，允许块跨页。
  *
  * @param html 正文 HTML
  * @param perLine 每行字数
@@ -119,49 +160,48 @@ export function paginateHtml(html: string, perLine: number, linesPerPage: number
     return paginateText(doc.body.textContent ?? '', perLine, linesPerPage);
   }
 
+  const safePerLine = Math.max(1, perLine);
+  const safeLines = Math.max(1, linesPerPage);
+
+  // 1) 拍平：每个块切成每行 perLine 字的片段，每片段恒占 1 行
+  const slices = blocks.flatMap((block, index) => sliceBlock(block, index, safePerLine));
+  if (slices.length === 0) return [{ html: '', text: '' }];
+
+  // 2) 装页：每页固定 safeLines 行，块可以跨页
   const pages: LetterPage[] = [];
-  let currentHtml: string[] = [];
-  let currentText: string[] = [];
-  let currentLines = 0;
-
-  const flush = (): void => {
-    if (currentHtml.length === 0) return;
-    pages.push({ html: currentHtml.join(''), text: currentText.join('') });
-    currentHtml = [];
-    currentText = [];
-    currentLines = 0;
-  };
-
-  for (const block of blocks) {
-    const blockHtml = block.outerHTML;
-    const blockText = block.textContent ?? '';
-    const blockChars = Array.from(blockText).length;
-    const blockLines = linesOf(blockChars, perLine);
-
-    // 单块超过整页：按「整页容量」切段，每段占满一页的行数，保留原标签属性
-    if (blockLines > linesPerPage) {
-      flush();
-      const openTag = openingTagOf(blockHtml);
-      const closeTag = `</${block.tagName.toLowerCase()}>`;
-      const chars = Array.from(blockText);
-      // 一段 = 一整页的字数。切成一页一行会让每页只剩一行正文，
-      // 下面十几行界栏全空着——预览页「满页空白」就是这么来的。
-      const capacity = Math.max(1, perLine * linesPerPage);
-      for (let i = 0; i < chars.length; i += capacity) {
-        const slice = chars.slice(i, i + capacity).join('');
-        pages.push({ html: `${openTag}${escapeHtml(slice)}${closeTag}`, text: slice });
+  for (let i = 0; i < slices.length; i += safeLines) {
+    const pageSlices = slices.slice(i, i + safeLines);
+    // 同一页内相邻且同源的片段合并成一个标签，避免 <p>a</p><p>b</p> 拆散一个段落
+    const htmlParts: string[] = [];
+    const textParts: string[] = [];
+    let runBlock = -1;
+    let runOpen = '';
+    let runClose = '';
+    let runText = '';
+    let runCount = 0;
+    const flushRun = (): void => {
+      if (runCount === 0) return;
+      htmlParts.push(`${runOpen}${escapeHtml(runText)}${runClose}`);
+      runBlock = -1;
+      runOpen = '';
+      runClose = '';
+      runText = '';
+      runCount = 0;
+    };
+    for (const slice of pageSlices) {
+      if (runCount > 0 && slice.block !== runBlock) {
+        flushRun();
       }
-      continue;
+      runBlock = slice.block;
+      runOpen = slice.openTag;
+      runClose = slice.closeTag;
+      runText += slice.text;
+      runCount += 1;
+      textParts.push(slice.text);
     }
-
-    // 当前页放不下这一块：先收页
-    if (currentLines + blockLines > linesPerPage) flush();
-
-    currentHtml.push(blockHtml);
-    currentText.push(blockText);
-    currentLines += blockLines;
+    flushRun();
+    pages.push({ html: htmlParts.join(''), text: textParts.join('') });
   }
-  flush();
 
   return pages.length > 0 ? pages : [{ html: '', text: '' }];
 }
@@ -169,16 +209,17 @@ export function paginateHtml(html: string, perLine: number, linesPerPage: number
 /**
  * 按内容形态自动选择分页方式。
  *
+ * 标题独立成带，不占正文网格，因此这里不再需要 hasTitle：
+ * 可用行数就是 sheet.lines。
+ *
  * @param sheet 信纸规格（决定每行字数与行数）
- * @param hasTitle 首页是否有标题（标题占一行）
  */
 export function paginateLetter(
   contentHtml: string,
   contentText: string,
   sheet: Sheet,
-  hasTitle: boolean,
 ): LetterPage[] {
-  const grid = textGrid(sheet, hasTitle);
+  const grid = textGrid(sheet);
   const perLine = Math.max(1, sheet.perLine);
   const lines = Math.max(1, grid.lines);
   return contentHtml.trim().length > 0
