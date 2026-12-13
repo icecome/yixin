@@ -67,13 +67,19 @@ export function isSafeHref(href: string): boolean {
   return /^(https?:|mailto:|\/)/i.test(href);
 }
 
+/** 把 \r\n / \r 归一成 \n；textarea 与粘贴内容都可能带 Windows / 老 Mac 换行。 */
+function normalizeNewlines(text: string): string {
+  return text.replace(/\r\n?/g, '\n');
+}
+
 /** 空文档。 */
 export function createDoc(text = ''): Doc {
+  const normalized = normalizeNewlines(text);
   return {
-    text,
+    text: normalized,
     marks: [],
     links: [],
-    blocks: new Array<BlockType>(text.split('\n').length).fill('p'),
+    blocks: new Array<BlockType>(normalized.split('\n').length).fill('p'),
   };
 }
 
@@ -307,13 +313,14 @@ export function toggleBlock(doc: Doc, start: number, end: number, type: BlockTyp
   return { ...doc, blocks };
 }
 
-/** 把一行按每行字数硬切成若干视觉行。 */
+/** 把一行按每行字数硬切成若干视觉行；按码点切，emoji / 生僻字不会被劈成两半。 */
 export function splitVisualRows(text: string, perLine: number): string[] {
   const width = Math.max(1, perLine);
-  if (text.length === 0) return [''];
+  const chars = Array.from(text);
+  if (chars.length === 0) return [''];
   const rows: string[] = [];
-  for (let index = 0; index < text.length; index += width) {
-    rows.push(text.slice(index, index + width));
+  for (let index = 0; index < chars.length; index += width) {
+    rows.push(chars.slice(index, index + width).join(''));
   }
   return rows;
 }
@@ -522,8 +529,19 @@ function walkChildren(element: Element, context: WalkContext, tokens: Token[], f
 function walk(node: Node, context: WalkContext, tokens: Token[]): void {
   if (node.nodeType === 3) {
     const value = (node.textContent ?? '').replace(/\u00a0/g, ' ');
-    if (value.length > 0) {
-      tokens.push({ kind: 'text', value, marks: context.marks, href: context.href });
+    if (value.length === 0) return;
+    // 文本节点里也可能嵌着 \n（HTML 源码换行、粘贴的纯文本）。
+    // 每个换行都要补一个块终止符，否则 blocks.length 会小于 text 行数，
+    // 破坏「一个物理行一个块」的不变量。块类型继承当前 quote/list 上下文。
+    const parts = value.split('\n');
+    const blockType: BlockType = context.quote ? 'quote' : (context.listType ?? 'p');
+    for (let i = 0; i < parts.length; i += 1) {
+      if (parts[i].length > 0) {
+        tokens.push({ kind: 'text', value: parts[i], marks: context.marks, href: context.href });
+      }
+      if (i < parts.length - 1) {
+        tokens.push({ kind: 'block', type: blockType });
+      }
     }
     return;
   }
@@ -583,10 +601,11 @@ function walk(node: Node, context: WalkContext, tokens: Token[]): void {
  * 因此草稿里混进来的 <span style> 之类不会造成文字丢失。
  */
 export function fromHtml(html: string): Doc {
-  if (html.trim().length === 0) return createDoc('');
+  const normalized = normalizeNewlines(html);
+  if (normalized.trim().length === 0) return createDoc('');
 
   const template = document.createElement('template');
-  template.innerHTML = html;
+  template.innerHTML = normalized;
   const tokens: Token[] = [];
   for (const child of Array.from(template.content.childNodes)) {
     walk(child, { marks: [], quote: false }, tokens);
@@ -609,11 +628,15 @@ export function fromHtml(html: string): Doc {
     text += '\n';
   }
 
+  // 每个 block token 恰好产出一个 \n；去掉末尾 \n 后 blocks 数量与行数仍相等。
   if (text.endsWith('\n')) {
     text = text.slice(0, -1);
-  } else {
-    blocks.push('p');
   }
+  // 兜底：walk 已为每个文本节点内的 \n 补了块终止符，这里只处理裸文本节点
+  // （直接挂在 template.content 下、没有块包裹）造成的缺口。
+  const lineCount = text.split('\n').length;
+  while (blocks.length > lineCount) blocks.pop();
+  while (blocks.length < lineCount) blocks.push(blocks[blocks.length - 1] ?? 'p');
   if (blocks.length === 0) blocks.push('p');
 
   return normalizeDoc({ text, marks, links, blocks });

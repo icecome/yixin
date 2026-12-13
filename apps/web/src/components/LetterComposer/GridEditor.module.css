@@ -1,13 +1,21 @@
-/* GridEditor：自绘等宽网格
+/* GridEditor：连续文本流网格
  *
  * 尺寸全部来自 LetterComposer 在 .paper 上内联下发的变量：
  *   --editor-width / --editor-height   可视区（= 一页）
  *   --rule-pitch                       行距 / 列宽
- *   --char-step                        单字步进
- *   --rule-color / --letter-body-size / --text-primary
+ *   --cell-size / --char-step           正方形字格边长 / 字格步进
+ *   --letter-spacing / --cell-lead      字距补偿 / 首字在字格内的居中偏移
+ *   --edge-pad                          版心边缘到首字格的留白
+ *   --letter-body-size / --font-letter / --letter-ink / --rule-color
  *
- * 光标与选区是绝对定位的独立元素，位置由 JS 按格子换算，
- * 因此永远与字格对齐；隐藏 textarea 只承接输入，不参与排版。
+ * 正方形字格：每个字占 charStep × charStep 的格子并居中；字距补偿写到
+ * letter-spacing，首字偏移写到 padding（横排左 / 竖排上），末字后自然留出
+ * 对称余量。竖排仍是原生 writing-mode:vertical-rl 连续文本流：标点旋转、
+ * 括号包裹、避头尾全部交给浏览器；英文/数字保持 mixed 侧转成词、不加补偿。
+ * 界栏由视图层画成背景，只作视觉参考。
+ *
+ * 光标是 caretBoxOf 按字格几何定位的正方形（charStep × charStep），
+ * 在行 / 列内居中、不贴界栏线；隐藏 textarea 只承接输入。
  */
 
 /* 外层不滚动：隐藏 textarea 放在这一层，
@@ -31,51 +39,107 @@
   display: none;
 }
 
-/* 竖排从右往左排，滚动位置为负 */
+/* 竖排从右往左排，滚动位置为负（翻页依赖此约定，勿改）。 */
 .scroller[data-layout='vertical'] {
   direction: rtl;
 }
 
 .grid {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  width: max-content;
+  /* 显式尺寸由 TSX 内联下发：竖排宽 = 视觉行数 × pitch，横排高同理。 */
   font-family: var(--font-letter);
   font-size: var(--letter-body-size);
-  color: var(--text-primary);
+  color: var(--letter-ink, var(--text-primary));
+  line-height: var(--rule-pitch);
+  white-space: pre-wrap;
 }
 
 .scroller[data-layout='vertical'] .grid {
-  flex-direction: row;
+  /* 覆盖 .scroller 继承来的 rtl：竖排文字必须自上而下（vertical-rl 的
+   * direction:rtl 会让字序倒过来）。块级 .row 仍由 writing-mode 的块流向
+   * 从右到左排列，scroller 自身的 rtl 保证 scrollLeft 为负，两者不冲突。 */
+  direction: ltr;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  /* 列（.row）沿块轴从右往左排；交叉轴 = 书写轴（垂直）。
+   * 用 flex + align-items:center 让每列在书写轴方向**居中**，
+   * 这样列内文字的上下留白由容器平分，不依赖 letter-spacing 的累积精度。
+   * 实测 Chrome 在 vertical-rl 下对 letter-spacing 有亚像素舍入，
+   * 38 字一列时累计少排约 10px，若靠固定高度 + 单向 padding 会表现为
+   * 「顶部 3.4px、底部 7.5px」的不对称；居中后两端严格相等。 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
+/* 一个视觉行（竖排即一列）：块级盒，尺寸由 TSX 内联给出。
+ * 首字偏移 = 字距补偿的一半，让字落在正方形字格正中；末字后自然留出
+ * 对称余量（letter-spacing 只作用于字符之间）。 */
 .row {
   position: relative;
-  display: flex;
-  flex: 0 0 auto;
+  /* 横排：首字偏移 = 半个字距，让字形在首字格内居中。
+   * 竖排改用 padding-top（见下），并靠 .grid 的 align-items:center 兜住
+   * letter-spacing 的亚像素累积误差，两端留白严格相等。 */
+  padding-left: var(--cell-lead, 0);
+  /* 关键：禁止在行 / 列内换行。
+   * 竖排 vertical-rl 下，一旦内容（含 letter-spacing 的亚像素舍入）超出
+   * 行的书写轴长度，浏览器会在**同一个 .row 内折出新的一列**；.row 宽度
+   * 只有一个 pitch，新列就横向溢出、压在相邻列上——用户看到的
+   * 「两个字叠在一起、笔画糊成一团」正是这个。
+   * 几何内核已用 SAFE_SLACK 保证内容不超界，这里再加一道硬保险：
+   * 即使舍入超出，也只会被 .editor 的 overflow 裁掉亚像素，绝不折列重叠。 */
+  white-space: nowrap;
 }
 
 .scroller[data-layout='vertical'] .row {
-  flex-direction: column;
+  padding-left: 0;
+  /* vertical-rl 下 padding-top 是书写轴起点，对应列内首字格 */
+  padding-top: var(--cell-lead, 0);
 }
 
+/* 格式片段 / 文本节点。行内格式由 run 级的 class 组合承载。
+ * display 不设 contents：保留 span 盒以便 caretRangeFromPoint 能命中其文本节点，
+ * 且 letter-spacing 能稳定继承到文本。 */
+.run {
+  /* 横竖排统一：字距补偿把字宽撑到正方形字格边长，字不再肩挨肩 */
+  letter-spacing: var(--letter-spacing, 0);
+}
+
+.scroller[data-layout='vertical'] .run {
+  letter-spacing: var(--letter-spacing, 0);
+}
+
+/* 连续英文/数字成词：横排保持词形、不加字格补偿（否则单词字母会被拉开）。
+ * 竖排另有规则，见下方 vertical 分支。 */
+.run.latin {
+  letter-spacing: 0;
+}
+
+/* ── 竖排下的拉丁字母 / 数字：直立，不侧转 ──
+ *
+ * 默认 `text-orientation: mixed` 会把拉丁字符整体转 90°（侧卧），
+ * 日期、编号这类数字读起来要歪头——用户反馈的「字母数字都是错误朝向」。
+ *
+ * 改成 `upright` 后每个字符直立，但带来一个必须一起解决的问题：
+ * 直立字符的步进不再是「1em + 字距」，而是「字体的竖排 advance + 字距」。
+ * 实测 19px：竖排 advance 25、字格步进 charStep 28.95，若按 1em 补 9.95px
+ * 字距，实际步进会变成 34.95 —— 数字比汉字松一大截，列内对不齐界栏。
+ * 正确补偿量 = charStep − charAdvance，与汉字完全同格：
+ *   19px → 28.95 − 25 = 3.95，实测步进 28.95 ✓
+ *   14px → 22.54 − 19 = 3.54，实测 22.54 ✓
+ *   32px → 50.38 − 43 = 7.38，实测 50.38 ✓
+ *
+ * 只对 latin run 生效：标点（，。：）在 upright 下会直立居中，与汉字段落
+ * 风格不一致，仍走 mixed。
+ */
+.scroller[data-layout='vertical'] .run.latin {
+  text-orientation: upright;
+  letter-spacing: calc(var(--char-step, 1em) - var(--char-advance, 1em));
+}
+
+/* 兼容旧引用的空壳：不再用于逐字布局。 */
 .cell {
-  display: inline-block;
-  flex: 0 0 auto;
-  text-align: center;
-  white-space: pre;
-}
-
-/* 竖排逐格渲染时格子本身不是竖排上下文，浏览器不会自动换竖排字形，
- * 括号、书名号、句读会停留在横排形态。开启 OpenType vert 特性让字体
- * 自己给出竖排字形（三款字体均提供），无需 writing-mode 与字形映射表。 */
-.scroller[data-layout='vertical'] .cell {
-  font-feature-settings: 'vert' 1;
-}
-
-.segment {
-  display: contents;
+  display: inline;
 }
 
 .bold {
@@ -146,31 +210,50 @@
   pointer-events: none;
 }
 
+/* 闪烁方框：尺寸 / 位置由 caretBoxOf 按正方形字格下发（charStep × charStep），
+ * 完整覆盖一个字符格，在行 / 列内居中且不贴界栏线。box-sizing 保证边框不撑大方框。
+ * 配色跟随纸张 --rule-color（朱砂 / 墨 / 靛青），而非主题 purple accent：
+ *   实态 = 深框 + 淡色填充   虚态 = 浅粉框 + 更淡填充
+ * 参考图的「深红 ↔ 浅粉」两态闪烁，用 step-end 硬切、无渐隐。 */
 .caret {
   position: absolute;
-  background: var(--accent);
+  box-sizing: border-box;
+  /* 2px：与界栏线同宽。1.5px 在 DPR=1 下会被舍入成 1 或 2px，
+   * 闪烁两态之间框边粗细会跳变，视觉上是「光标在抖」。 */
+  border: 2px solid var(--rule-color);
+  background: color-mix(in srgb, var(--rule-color) 14%, transparent);
   pointer-events: none;
-  animation: blink 1.06s step-end infinite;
+  animation: caret-blink 1.06s step-end infinite;
 }
 
 .caret[data-disabled='true'] {
   display: none;
 }
 
-@keyframes blink {
+@keyframes caret-blink {
   0%,
   100% {
-    opacity: 1;
+    border-color: var(--rule-color);
+    background: color-mix(in srgb, var(--rule-color) 14%, transparent);
   }
   50% {
-    opacity: 0;
+    border-color: color-mix(in srgb, var(--rule-color) 32%, transparent);
+    background: color-mix(in srgb, var(--rule-color) 6%, transparent);
   }
 }
 
+/* 占位文字：与首字格对齐，而不是贴 .grid 左上角。
+ *
+ * .grid 的原点在首字格的左缘之外——首字偏移写在 .row 的 padding-left
+ * （--cell-lead）里，所以 left:0 的占位文字会比首字左移一个 cellLead，
+ * 表现为「没有文字时光标和预填充文字没对齐」。这里补同样的偏移，
+ * 让占位文字的第一笔与首字、光标方框落在同一列上。
+ * 竖排对应 padding-top（vertical-rl 下书写轴起点在上方）。 */
 .placeholder {
   position: absolute;
   top: 0;
   left: 0;
+  padding-left: var(--cell-lead, 0);
   color: var(--text-secondary);
   pointer-events: none;
 }
@@ -178,6 +261,10 @@
 .scroller[data-layout='vertical'] .placeholder {
   left: auto;
   right: 0;
+  padding-left: 0;
+  padding-top: var(--cell-lead, 0);
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
 }
 
 /* 隐藏输入层：承接打字、输入法、粘贴与键盘导航，本身不可见也不可点，
@@ -206,5 +293,7 @@
 @media (prefers-reduced-motion: reduce) {
   .caret {
     animation: none;
+    border-color: var(--rule-color);
+    background: color-mix(in srgb, var(--rule-color) 14%, transparent);
   }
 }

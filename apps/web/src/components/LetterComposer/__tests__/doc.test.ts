@@ -110,6 +110,16 @@ describe('doc 模型', () => {
       expect(rows[2]).toMatchObject({ line: 1, indexInLine: 0, last: true, start: 5, end: 7 });
     });
 
+    it('emoji 按码点切分：不劈半代理对，也不双计', () => {
+      expect(splitVisualRows('😀😀😀', 2)).toEqual(['😀😀', '😀']);
+      const doc = createDoc('😀😀😀');
+      const rows = visualRows(doc, 2);
+      expect(rows.map((row) => row.text)).toEqual(['😀😀', '😀']);
+      // start/end 仍是 doc.text 的 UTF-16 偏移，与 marks/links 口径一致
+      expect(rows[0]).toMatchObject({ start: 0, end: 4 });
+      expect(rows[1]).toMatchObject({ start: 4, end: 6 });
+    });
+
     it('内联片段只在格式边界处切开', () => {
       let doc = createDoc('甲乙丙丁');
       doc = addMark(doc, 1, 3, 'bold');
@@ -149,6 +159,35 @@ describe('doc 模型', () => {
       expect(doc.blocks).toEqual(['quote', 'p']);
     });
 
+    it('文本节点内嵌 \n 时补块终止符，块类型继承引用上下文', () => {
+      const doc = fromHtml('<blockquote><p>第一行\n第二行</p></blockquote>');
+      expect(doc.text).toBe('第一行\n第二行');
+      expect(doc.blocks).toEqual(['quote', 'quote']);
+      expect(doc.blocks).toHaveLength(doc.text.split('\n').length);
+    });
+
+    it('文本节点内嵌 \n 时列表项沿用列表类型', () => {
+      const doc = fromHtml('<ul><li>甲\n乙</li></ul>');
+      expect(doc.text).toBe('甲\n乙');
+      expect(doc.blocks).toEqual(['ul', 'ul']);
+    });
+
+    it('blocks 长度恒等于文本行数', () => {
+      const samples = [
+        '<p>甲</p>',
+        '<p>甲<br>乙</p>',
+        '<p>甲\n乙\n丙</p>',
+        '<blockquote>甲\n乙</blockquote><p>尾</p>',
+        '<ol><li>甲\n乙</li><li>丙</li></ol>',
+        '裸文本\n第二行',
+        '<p><br></p>',
+      ];
+      for (const html of samples) {
+        const doc = fromHtml(html);
+        expect(doc.blocks).toHaveLength(doc.text.split('\n').length);
+      }
+    });
+
     it('解析列表并还原序号块类型', () => {
       const doc = fromHtml('<ol><li>甲</li><li>乙</li></ol>');
       expect(doc.text).toBe('甲\n乙');
@@ -178,6 +217,21 @@ describe('doc 模型', () => {
       const doc = fromHtml(source);
       expect(toHtml(doc)).toBe(source);
       expect(fromHtml(toHtml(doc)).text).toBe(doc.text);
+    });
+  });
+
+  describe('换行归一', () => {
+    it('createDoc 把 CRLF / CR 归一成 LF', () => {
+      const doc = createDoc('甲\r\n乙\r丙');
+      expect(doc.text).toBe('甲\n乙\n丙');
+      expect(doc.blocks).toEqual(['p', 'p', 'p']);
+    });
+
+    it('fromHtml 把 CRLF / CR 归一成 LF，blocks 同步', () => {
+      const doc = fromHtml('<p>甲\r\n乙\r丙</p>');
+      expect(doc.text).toBe('甲\n乙\n丙');
+      expect(doc.blocks).toEqual(['p', 'p', 'p']);
+      expect(doc.blocks).toHaveLength(doc.text.split('\n').length);
     });
   });
 });

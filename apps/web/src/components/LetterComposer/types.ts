@@ -85,9 +85,6 @@ export interface EditorChangePayload {
 
 /** LetterComposer 对外暴露的受控接口。 */
 export interface LetterComposerProps {
-  /** 标题 */
-  title: string;
-  onTitleChange: (title: string) => void;
   /** 内容变化 */
   onChange: (payload: EditorChangePayload) => void;
   /** 初始 HTML（回信预填 / 草稿恢复） */
@@ -104,6 +101,10 @@ export interface LetterComposerProps {
   letterSize?: import('../../features/letter-font/use-letter-size').LetterSize;
   /** 版式：横排 / 竖排 */
   letterLayout?: import('../../features/letter-font/use-letter-layout').LetterLayout;
+  /** 竖排列数：8 列疏朗 / 10 列细密；横排忽略 */
+  columnCount?: import('../../lib/paper-preset').ColumnCount;
+  /** 字距（相对字号的比例）：字间空隙 / 字号，默认取防重叠下界 */
+  letterGap?: number;
   /** 纸张颜色预设 id；不传用默认（朱砂笺） */
   paperId?: string;
   /**

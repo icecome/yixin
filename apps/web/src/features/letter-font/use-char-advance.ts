@@ -19,9 +19,6 @@ import { useEffect, useState } from 'react';
 
 import type { LetterLayout } from './use-letter-layout';
 
-/** 量测失败时的回落比例：CJK 字体竖排步进普遍略大于 1em。 */
-const FALLBACK_VERTICAL_RATIO = 1.31;
-
 /** 探针字符：等宽全角，量 10 个取平均以摊掉亚像素误差。 */
 const PROBE_TEXT = '一二三四五六七八九十';
 
@@ -57,6 +54,12 @@ function measureVerticalAdvance(fontSize: number, fontFamily: string): number {
 /**
  * 返回一个汉字沿书写方向的步进（px）。
  *
+ * 返回值恒为整数（量测结果经 Math.round），作为 fitSheet 的 charAdvance 入参。
+ * 内核在 advance 之上叠加按字号算的保底间隙（0.15em，恒为正）得出 charStep 与
+ * verticalLetterSpacing，任何字体 ink 都不相接；视图层直接消费
+ * `--char-step` 与 `--vertical-letter-spacing` CSS 变量，
+ * 不再在 CSS 里用 calc 反推字间距；网格步进与实测字宽均由内核统一下发。
+ *
  * @param fontSize 正文字号
  * @param layout 版式；横排直接返回字号
  * @param fontFamily 当前生效的信件字体（CSS font-family 串）
@@ -66,9 +69,9 @@ export function useCharAdvance(
   layout: LetterLayout,
   fontFamily: string,
 ): number {
-  const [advance, setAdvance] = useState(() =>
-    Math.max(1, Math.round(fontSize * FALLBACK_VERTICAL_RATIO)),
-  );
+  // 初值与字号同帧：首帧就让 charStep 与 verticalLetterSpacing 成对更新，
+  // 不再用 1.31em 的猜测值造成字体加载完成后跳变。
+  const [advance, setAdvance] = useState(() => Math.max(1, Math.round(fontSize)));
 
   useEffect(() => {
     if (layout !== 'vertical') return;
