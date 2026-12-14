@@ -93,3 +93,11 @@
     opacity: 1;
   }
 }
+
+/* P0-33：保存中的呼吸点是无限动画，reduce 下必须停掉而不是压缩到 0.01ms，
+ * 否则它仍在以极高频率重绘，只是肉眼看不见。 */
+@media (prefers-reduced-motion: reduce) {
+  .saving .dot {
+    animation: none;
+  }
+}

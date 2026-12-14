@@ -56,7 +56,8 @@
   background: var(--bg-surface);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-raised);
-  z-index: 30;
+  /* 顶栏下方弹出，必须高于 --z-dock 的顶栏与 --z-menu 的工具层 */
+  z-index: var(--z-dialog);
 }
 
 .menuItem {

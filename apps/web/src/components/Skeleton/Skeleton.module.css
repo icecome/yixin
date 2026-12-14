@@ -1,7 +1,7 @@
 /* Skeleton：加载骨架
  *
  * 层级：与真实卡片同尺寸同圆角，避免加载完成后布局跳动（CLS）。
- * 动效：shimmer 位移；prefers-reduced-motion 由 global.css 统一降级。
+ * 动效：shimmer 位移；prefers-reduced-motion 见文件末尾，显式置 none。
  */
 
 .list {
@@ -72,5 +72,13 @@
   }
   to {
     background-position: -200% 0;
+  }
+}
+
+/* P0-33：shimmer 是无限动画，reduce 下停掉。global.css 只压时长，
+ * 无限循环配 0.01ms 仍会持续触发重绘，判据也要求 animationName 为 none。 */
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
   }
 }
