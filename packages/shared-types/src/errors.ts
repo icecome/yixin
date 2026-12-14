@@ -29,6 +29,12 @@ export const ErrorCode = {
   INTERESTS_INVALID: 'INTERESTS_INVALID',
   TIMEZONE_INVALID: 'TIMEZONE_INVALID',
   PROFILE_INCOMPLETE: 'PROFILE_INCOMPLETE',
+  // ── F-03 桌面面板 ──
+  PANEL_ITEM_LIMIT: 'PANEL_ITEM_LIMIT',
+  PANEL_URL_INVALID: 'PANEL_URL_INVALID',
+  PANEL_BUILTIN_IMMUTABLE: 'PANEL_BUILTIN_IMMUTABLE',
+  ICON_UPLOAD_FAILED: 'ICON_UPLOAD_FAILED',
+  ICON_FETCH_FAILED: 'ICON_FETCH_FAILED',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
@@ -57,6 +63,11 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   INTERESTS_INVALID: '兴趣标签不合法',
   TIMEZONE_INVALID: '请选择有效的时区',
   PROFILE_INCOMPLETE: '请先完成身份配置',
+  PANEL_ITEM_LIMIT: '桌面项已达上限，请先删除不用的项',
+  PANEL_URL_INVALID: '链接格式不正确，只支持 http 与 https 开头的网址',
+  PANEL_BUILTIN_IMMUTABLE: '内置应用不支持此操作',
+  ICON_UPLOAD_FAILED: '图标上传失败，请换一张图片',
+  ICON_FETCH_FAILED: '图标获取失败，可以手动上传',
 };
 
 /** `INVALID_STATE_TRANSITION` 的细分原因（前端优先读 `details.reason`）。 */
