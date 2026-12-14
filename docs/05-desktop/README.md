@@ -26,6 +26,8 @@
 | [`05-数据模型.md`](05-数据模型.md) | `PanelItem` 三态定位、表结构、契约、图标子系统与 SSRF 边界 | 做后端与契约时读 |
 | [`06-实施路线.md`](06-实施路线.md) | 七步路线、每步验收标准、工作量与风险 | 排期时读 |
 | [`07-疏漏与待裁决.md`](07-疏漏与待裁决.md) | 已识别但尚未裁决的问题清单 | 接手时先看还有哪些坑没填 |
+| [`08-PRD-桌面化改造.md`](08-PRD-桌面化改造.md) | 需求池 P0 33 条 / P1 10 条 / P2 8 条、验收判据、里程碑与开放问题 | 验收与排期时读；判据是唯一的通过标准 |
+| [`09-架构设计与任务分解.md`](09-架构设计与任务分解.md) | 四层结构、文件清单、契约与类图、调用流程、T01–T11 任务表与依赖图 | 动手改代码前读；任务顺序与门禁以本文为准 |
 
 ---
 
@@ -49,19 +51,30 @@
 
 ## 5. 当前代码状态
 
-本轮（2026-12-13）已落地的部分：
+T01–T11 全部完成（2026-12-14）。验收判据见 [`08-PRD-桌面化改造.md`](08-PRD-桌面化改造.md) §4，架构与任务顺序见 [`09-架构设计与任务分解.md`](09-架构设计与任务分解.md)。
 
-| 项 | 状态 | 位置 |
+| 层 | 状态 | 位置 |
 |---|---|---|
-| 鲲鹏动画组件删除 | 已完成 | `apps/web/src/components/KunpengScene/` 已移除 |
-| 桌面壳骨架（竖栏 + 图标网格 + 状态浮层） | 已完成 | `apps/web/src/components/DesktopShell/` |
-| 内置应用注册表（含访客可见性） | 已完成 | `apps/web/src/features/desktop/builtin-apps.ts` |
-| `--z-*` 层叠阶梯、玻璃令牌、桌面几何令牌 | 已完成 | `apps/web/src/styles/tokens.css` |
-| 首页测试改写（桌面结构 + 访客/登录态） | 已完成 | `apps/web/src/pages/home/__tests__/HomePage.test.tsx` |
-| 文档归档 | 已完成 | `docs/_deprecated/` |
+| 布局地基：锁死视口、唯一滚动点 | 已完成 | `apps/web/src/styles/reset.css`、`components/AppView/` |
+| 桌面壳：竖栏 + 网格 + 图标 + 状态浮层 | 已完成 | `apps/web/src/components/DesktopShell/` |
+| 启动菜单、右键菜单、焦点陷阱 | 已完成 | `components/DesktopShell/LaunchMenu.tsx`、`ContextMenu.tsx`、`features/desktop/use-focus-trap.ts` |
+| 数据层：面板项、图标、布局 | 已完成 | `packages/shared-types/src/panel.ts`、`apps/api/src/modules/panel/` |
+| 迁移基线 | 已完成 | `apps/api/prisma/migrations/0001_baseline/`、`0002_panel/` |
+| 路由级按应用分包 | 已完成 | `apps/web/src/routes.tsx`（首屏 gzip 107.95 kB） |
 
-尚未开始的部分：锁死视口地基（第 1 步）、写信页容器化（第 2 步）、启动菜单、数据与图标、登录分流。
+**已知偏离**（均记录在 `08-PRD-桌面化改造.md` §5.1）：
 
-**过渡态说明**：桌面目前仍渲染在 `AppShell` 的顶栏之下，`DesktopShell` 通过 `--app-shell-header-height` 自行扣掉顶栏高度（桌面 64px / 移动 56px）。第 1 步会让 `/` 不再渲染顶栏，届时把该变量设为 0 即可，不需要改组件结构。
+- 内置应用不落库，右键只有「打开」。要做「钉桌面/隐藏」需先给内置应用建库内行。
+- 图标原图存储，不做服务端转码与 64/128 多档产物。零新增依赖优先于多档产出。
+- 壁纸为 CSS 渐变占位，照片壁纸待设计提供。暗色遮罩层已按 `03-视觉规范.md` §6.2 实现。
+- 品牌重命名（包名、`chisu.session` 存储键）未做，会使用户会话全部失效。
 
-逐条差异见 [`06-实施路线.md`](06-实施路线.md)。
+**仍需人工验收的 5 项**（jsdom 无布局引擎，自动化测不到）：
+
+| 判据 | 验法 |
+|---|---|
+| P0-04 三档缩放不产生滚动 | DevTools 设 100%/150%/250%，三次 `document.documentElement.scrollHeight === clientHeight` |
+| P0-05 唯一滚动点 | 在 `/`、`/compose`、`/login` 三条路由下数 `overflowY ∈ {auto, scroll}` 的元素，结果长度均为 1 且带 `appViewBody` |
+| P0-06 滚动不传导 | `/compose` 滚到底后读 `document.documentElement.scrollTop`，须为 0 |
+| P0-10 列数 | 窗口 1440×900 读 `[data-cols]` 为 10；1920×1080 为 14 |
+| P0-31 对比度 | 壁纸最暗与最亮两点取色，算图标标签与 Dock 文字对比度，较差值 ≥ 4.5:1 |
