@@ -1,0 +1,99 @@
+/*
+ * 桌面图标样式。
+ *
+ * 不用玻璃背板：图标数量可达几十个，玻璃会让光栅化面积剧增，
+ * 且壁纸透过背板会让标签对比度不可控（docs/05-desktop/03-视觉规范.md §3.2）。
+ */
+
+.icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: var(--desktop-icon-size, 64px);
+  padding: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+  /* 触屏长按要拖动图标，必须屏蔽浏览器的滚动与长按选择 */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.iconTile {
+  display: grid;
+  place-items: center;
+  width: var(--desktop-icon-size, 64px);
+  height: var(--desktop-icon-size, 64px);
+  border-radius: 22%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  box-shadow: 0 2px 8px rgba(26, 26, 26, 0.12);
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+/* 矢量路径由 PanelIcon 渲染，尺寸在 PanelIcon.module.css 里定义；此处只兜底颜色 */
+.iconTile svg {
+  color: var(--accent);
+}
+
+.icon:hover .iconTile {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(26, 26, 26, 0.18);
+}
+
+.icon:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+
+/* 标签压在壁纸上，必须有文字投影保证可读（docs/05-desktop/03-视觉规范.md §4.2） */
+.iconLabel {
+  max-width: 88px;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow:
+    0 1px 3px rgba(255, 255, 255, 0.9),
+    0 0 8px rgba(255, 255, 255, 0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iconTile {
+    transition: none;
+  }
+
+  .icon:hover .iconTile {
+    transform: none;
+  }
+}
+
+/*
+ * 行内重命名的输入框。
+ *
+ * 宽度与标签一致而不是撑满图标：输入时眼睛还在原位，
+ * 宽度突变会让整行网格跟着重排。
+ */
+.iconInput {
+  width: 100%;
+  max-width: 88px;
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  text-align: center;
+}
+
+.iconInput:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

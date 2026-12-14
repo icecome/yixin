@@ -1,0 +1,93 @@
+/*
+ * 危险操作确认弹层样式。
+ *
+ * 遮罩用 `--scrim` 而不是半透明黑：暗色主题下同一令牌会自动换成更重的遮罩，
+ * 写死 rgba 会让暗色主题的弹层边界看不出来。
+ */
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  background: var(--scrim);
+}
+
+.dialog {
+  width: min(420px, 100%);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-modal);
+}
+
+.title {
+  margin: 0 0 var(--space-3);
+  color: var(--text-primary);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+}
+
+.title:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
+}
+
+.description {
+  margin: 0 0 var(--space-5);
+  color: var(--text-secondary);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.danger,
+.cancel {
+  min-height: var(--control-height-md);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.danger {
+  border: 1px solid var(--state-error);
+  background: var(--state-error);
+  color: var(--bg-surface);
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--state-error-soft);
+  color: var(--state-error);
+}
+
+.cancel {
+  border: 1px solid var(--border-soft);
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.cancel:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.danger:disabled,
+.cancel:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.danger:focus-visible,
+.cancel:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

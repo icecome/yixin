@@ -1,0 +1,74 @@
+/* 右键菜单浮层：锚在视口坐标上，因此用 fixed 定位，不参与桌面网格布局。 */
+.menu {
+  position: fixed;
+  z-index: var(--z-context);
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-width: 280px;
+  padding: var(--space-1);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-modal);
+  animation: appear var(--dur-fast) var(--ease-out);
+}
+
+.item,
+.itemDanger {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--control-height-sm);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.item:hover,
+.item:focus-visible {
+  background: var(--bg-subtle);
+}
+
+.itemDanger {
+  color: var(--state-error);
+}
+
+.itemDanger:hover,
+.itemDanger:focus-visible {
+  background: var(--state-error-soft);
+}
+
+.item:focus-visible,
+.itemDanger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* 只在 transform 与 opacity 上动，避免布局抖动；reduce 下见文件末尾。 */
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* P0-33：入场动画在 reduce 下必须彻底关掉。
+ * global.css 只把 animation-duration 压到 0.01ms，animationName 仍是 appear，
+ * 验收判据要求 `animationName === 'none'`，因此这里显式置 none。 */
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    animation: none;
+  }
+}

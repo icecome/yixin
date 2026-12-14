@@ -1,0 +1,70 @@
+/*
+ * 状态浮层样式。
+ *
+ * 与 .rail 同属工具层，沿用同一套玻璃变量；数据项之间用 1px 分隔线而不是间距，
+ * 因为三项长度差异大，靠间距分组会显得松散。
+ */
+
+.status {
+  position: absolute;
+  top: var(--desktop-rail-inset, 16px);
+  right: var(--desktop-rail-inset, 16px);
+  z-index: var(--z-dock, 2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(170deg, var(--glass-a) 0%, var(--glass-b) 100%);
+  border: 1px solid var(--glass-rim);
+  border-bottom-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-top);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.value {
+  color: var(--text-primary);
+}
+
+.divider {
+  width: 1px;
+  height: 12px;
+  background: var(--glass-rim);
+}
+
+.dot,
+.dotOffline {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.dot {
+  background: var(--state-ok);
+}
+
+.dotOffline {
+  background: var(--state-error);
+}
+
+/* 640–1023px：状态浮层与底部 Dock 同时存在，浮层缩到只留图标与数字，
+   避免和网格右上角的图标挤在一起。 */
+@media (max-width: 1023px) {
+  .status {
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .divider {
+    display: none;
+  }
+}

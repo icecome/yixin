@@ -1,0 +1,154 @@
+/*
+ * 启动菜单样式。
+ *
+ * 与桌面网格的分工（docs/05-desktop/01-形态与信息架构.md §1）：
+ * 桌面禁止滚动、只放高频项；菜单允许滚动、放全量项。
+ * 因此这里的列距取常规网格间距，不沿用桌面的 120px 大列距。
+ *
+ * 层叠：遮罩 --z-scrim，面板 --z-menu。两个值都来自 tokens.css 的八层阶梯，
+ * 不写裸数字，否则将来加层时又要回头数。
+ */
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scrim);
+  background: var(--scrim);
+  animation: fade-in var(--dur-fast) var(--ease-out);
+}
+
+.menu {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-menu);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 面板自身不接收指针，只有 .panel 接收：点面板外侧等于点遮罩 */
+  pointer-events: none;
+  padding: var(--space-5);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  /* 面板高度上限留出上下各 24px 呼吸位，超出部分交给 .scroll */
+  width: min(720px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  padding: var(--space-5);
+  gap: var(--space-4);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-modal);
+  pointer-events: auto;
+  animation: rise var(--dur-normal) var(--ease-out);
+}
+
+.searchRow {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.search {
+  width: 100%;
+  height: var(--control-height-md);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-md);
+}
+
+.search:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/*
+ * 唯一可滚动层。
+ * overscroll-behavior: contain 是硬约束：没有它，滚到底后滚轮会继续传给页面，
+ * 而桌面化后页面本身已锁死滚动，会出现「滚不动也没反馈」的悬空感。
+ */
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: var(--space-1);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.groupTitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-brand);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--desktop-icon-size, 64px));
+  column-gap: var(--space-5);
+  row-gap: var(--space-4);
+  justify-content: start;
+  align-content: start;
+  grid-auto-rows: min-content;
+}
+
+/* role="row" 只是 ARIA 结构，视觉上必须让格子直接落进网格轨道 */
+.row {
+  display: contents;
+}
+
+.cell {
+  display: flex;
+}
+
+.empty {
+  margin: 0;
+  padding: var(--space-6) 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* P0-33：遮罩淡入与面板升起在 reduce 下都直接出现，不做位移也不做淡入。
+ * 置 animation: none 而非依赖 global.css 的 0.01ms 压缩：判据是 animationName。 */
+@media (prefers-reduced-motion: reduce) {
+  .scrim,
+  .panel {
+    animation: none;
+  }
+}

@@ -40,4 +40,7 @@ export const queryKeys = {
   letter: (id: string) => ['letter', id] as const,
   events: (id: string) => ['letter', id, 'events'] as const,
   thread: (rootId: string) => ['letters', 'thread', rootId] as const,
+  panelItems: ['panel', 'items'] as const,
+  panelLayout: ['panel', 'layout'] as const,
+  panelIcon: (id: string) => ['panel', 'icon', id] as const,
 };

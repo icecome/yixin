@@ -5,17 +5,17 @@
  * - 锁死一屏：height 100dvh + overflow hidden，桌面不滚动；
  * - 只有应用内容区可以滚动，桌面壳内没有任何滚动容器；
  * - 玻璃材质只用于工具层（竖栏、状态浮层），桌面图标不用玻璃背板。
+ *
+ * 网格与单个图标的样式分别在 DesktopGrid.module.css 与 DesktopIcon.module.css。
  */
 
 .shell {
   position: relative;
-  /* 过渡态：桌面目前仍渲染在 AppShell 的顶栏之下，因此要扣掉顶栏高度。
-   * 第 1 步（docs/05-desktop/06-实施路线.md）会让 `/` 不再渲染顶栏，
-   * 届时把 --app-shell-header-height 设为 0 即可，不需要再改本文件。 */
-  --app-shell-header-height: 64px;
-  height: calc(100dvh - var(--app-shell-header-height));
-  /* 兜底：旧浏览器不认 dvh 时用 vh */
-  height: calc(100vh - var(--app-shell-header-height));
+  /* 桌面壳占满整个视口，不再自扣顶栏高度：顶栏已移入 .appViewHeader，
+     由应用容器层承担，桌面壳本身没有顶栏。
+     vh 写在前作兜底、dvh 写在后覆盖：顺序反了兜底会失效。 */
+  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   isolation: isolate;
   background: var(--bg-paper);
@@ -33,6 +33,27 @@
     radial-gradient(120% 90% at 20% 10%, rgba(255, 255, 255, 0.55) 0%, transparent 60%),
     linear-gradient(160deg, #cfd6e4 0%, #b9c2d4 45%, #97a2b8 100%);
   pointer-events: none;
+}
+
+/* ═══ 壁纸遮罩层 ═══
+ * 暗色主题下压住壁纸亮度：渐变壁纸是为亮色主题配的，暗色下不压一层会
+ * 把玻璃工具层与白色图标标签的对比度顶掉（P1-03）。
+ * 亮色主题下不参与渲染：遮罩只在暗色主题存在，用 display 切而不是改透明度，
+ * 避免 0.42 的 alpha 在亮色下把壁纸洗淡。
+ * 颜色字面写 rgba 而不是十六进制短写：验收按 getComputedStyle 的序列化结果比对。
+ */
+.wallpaperMask {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-wallpaper, 0);
+  display: none;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.42);
+}
+
+:global(html[data-theme='dark']) .wallpaperMask {
+  display: block;
+  background: rgba(0, 0, 0, 0.42);
 }
 
 /* ═══ 左竖栏（玻璃材质）═══ */
@@ -68,6 +89,15 @@
   font-family: var(--font-sans);
   font-weight: var(--font-weight-bold);
   font-size: var(--font-size-lg);
+}
+
+/* 竖栏中段：系统入口。与品牌标之间留出间距，与底部账号分别贴两端。 */
+.railItems {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
 }
 
 .railFoot {
@@ -107,123 +137,44 @@
   overflow: hidden;
 }
 
-.grid {
-  display: flex;
-  flex-direction: column;
-  gap: var(--desktop-icon-gap-y, 88px);
-  /* 网格从顶部开始排，不垂直居中：桌面图标靠上排是系统惯例 */
-  align-content: flex-start;
-}
+/* 右上状态浮层的样式在 DesktopStatus.module.css：它有三项数据与窄屏降级，
+   放在桌面壳的样式表里会和布局规则混在一起。 */
 
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--desktop-icon-gap-x, 120px);
-  align-items: flex-start;
-}
-
-.cell {
-  display: flex;
-}
-
-/* ═══ 单个图标 ═══
- * 不用玻璃背板：图标数量可达几十个，玻璃会让光栅化面积剧增，
- * 且壁纸透过背板会让标签对比度不可控（docs/05-desktop/03-视觉规范.md §3.2）。
+/*
+ * 640–1023px：简化桌面。
+ *
+ * 竖栏横过来贴到底部变成 Dock，而不是隐藏 —— 登录入口就在 Dock 里，
+ * 隐藏竖栏等于访客在窄视口下没有任何入口进登录页（PRD P2-08）。
+ * 桌面区让出底部高度，图标网格不被 Dock 压住。
  */
-.icon {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  width: var(--desktop-icon-size, 64px);
-  padding: 0;
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  cursor: pointer;
-}
-
-.iconTile {
-  display: grid;
-  place-items: center;
-  width: var(--desktop-icon-size, 64px);
-  height: var(--desktop-icon-size, 64px);
-  border-radius: 22%;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-soft);
-  box-shadow: 0 2px 8px rgba(26, 26, 26, 0.12);
-  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
-}
-
-.iconTile svg {
-  width: 28px;
-  height: 28px;
-  color: var(--accent);
-}
-
-.icon:hover .iconTile {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(26, 26, 26, 0.18);
-}
-
-.icon:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 4px;
-}
-
-/* 标签压在壁纸上，必须有文字投影保证可读（docs/05-desktop/03-视觉规范.md §4.2） */
-.iconLabel {
-  max-width: 88px;
-  overflow: hidden;
-  color: var(--text-primary);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-shadow:
-    0 1px 3px rgba(255, 255, 255, 0.9),
-    0 0 8px rgba(255, 255, 255, 0.7);
-}
-
-/* ═══ 右上状态浮层（玻璃材质）═══ */
-.status {
-  position: absolute;
-  top: var(--desktop-rail-inset, 16px);
-  right: var(--desktop-rail-inset, 16px);
-  z-index: var(--z-dock, 2);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-pill);
-  background: linear-gradient(170deg, var(--glass-a) 0%, var(--glass-b) 100%);
-  border: 1px solid var(--glass-rim);
-  border-bottom-color: var(--glass-edge);
-  box-shadow: inset 0 1px 0 var(--glass-top);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-}
-
-.statusDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--state-ok);
-}
-
 @media (max-width: 1023px) {
+  .rail {
+    left: var(--desktop-rail-inset, 16px);
+    right: var(--desktop-rail-inset, 16px);
+    top: auto;
+    bottom: var(--desktop-rail-inset, 16px);
+    width: auto;
+    flex-direction: row;
+    justify-content: center;
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .railItems {
+    flex-direction: row;
+    margin-top: 0;
+  }
+
+  .railFoot {
+    margin-top: 0;
+  }
+
   .stage {
     padding-left: var(--space-6);
-  }
-
-  .rail {
-    display: none;
-  }
-}
-
-@media (max-width: 767px) {
-  /* 与 AppShell 的 56px 移动端顶栏保持一致，否则桌面底部会被裁掉 8px */
-  .shell {
-    --app-shell-header-height: 56px;
+    /* 底部让出 Dock 高度（控件高 + 上下内边距）再加一圈间距 */
+    padding-bottom: calc(
+      var(--desktop-rail-inset, 16px) + var(--control-height-md) + var(--space-2) * 2 +
+        var(--space-6)
+    );
   }
 }

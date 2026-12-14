@@ -1,0 +1,27 @@
+/*
+ * 图标方块内的内容。三选一：内置应用的矢量路径、书签位图、字母回退。
+ *
+ * 尺寸用字面值而不是令牌：32px 是图标方块（64px）内留白后的可视区，
+ * 与 DesktopIcon.module.css 的 .iconTile 同源，改一处必须同时改另一处。
+ */
+
+/* 位图按容器缩放，不按原始像素铺开；object-fit 保证长宽比不失真 */
+.image {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.svg {
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+
+/* 无图标时的字母回退，与 tile 同色系保证对比度 */
+.fallback {
+  color: var(--text-primary);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+}

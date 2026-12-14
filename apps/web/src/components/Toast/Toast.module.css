@@ -1,0 +1,45 @@
+/*
+ * 轻提示样式。
+ *
+ * 固定居中偏下：桌面壳不滚动，`position: fixed` 的基准就是视口，
+ * 不受网格滚动影响。层级取 `--z-toast`（八层令牌最高层），
+ * 保证压过右键菜单与弹层。
+ *
+ * 不用玻璃材质：提示文字必须一次读清，背景透出壁纸会让对比度随壁纸变化。
+ */
+
+.toast {
+  position: fixed;
+  bottom: var(--space-6);
+  left: 50%;
+  z-index: var(--z-toast);
+  max-width: min(420px, calc(100vw - var(--space-6) * 2));
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--text-primary);
+  color: var(--bg-surface);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+  text-align: center;
+  box-shadow: var(--shadow-modal);
+  transform: translateX(-50%);
+  animation: toast-in var(--dur-normal) var(--ease-out);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, var(--space-2));
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}

@@ -1,0 +1,45 @@
+/*
+ * 桌面网格样式。
+ *
+ * 列数由 CSS Grid 的 auto-fill 在布局阶段算出，JS 只读结果不改布局：
+ * 列数 = floor((容器宽 + gapX) / (iconSize + gapX))，与 PRD 的容量公式一致。
+ * 轨道宽必须是固定值而不是 1fr，否则最后一行会被拉伸，列距不再是 120px
+ * （PRD P1-08 要求 64×64 视觉尺寸 + 120px 列距）。
+ */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--desktop-icon-size, 64px));
+  column-gap: var(--desktop-icon-gap-x, 120px);
+  row-gap: var(--desktop-icon-gap-y, 88px);
+  justify-content: start;
+  align-content: start;
+  /* 桌面绝不滚动：溢出时由网格压缩列数，不撑出滚动条 */
+  overflow: hidden;
+  min-height: 0;
+  /* 行高由图标自身撑开，网格不额外分配剩余空间 */
+  grid-auto-rows: min-content;
+}
+
+.row {
+  display: contents;
+}
+
+.cell {
+  display: flex;
+}
+
+/* 拖拽中的项浮起并降透明：顺序变化本身由 DOM 重排表达，
+ * 这里只补充「该项正在被移动」这一条信息，不做位移动画。 */
+.cellDragging {
+  display: flex;
+  opacity: 0.55;
+  transform: scale(0.96);
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cellDragging {
+    transition: none;
+  }
+}
