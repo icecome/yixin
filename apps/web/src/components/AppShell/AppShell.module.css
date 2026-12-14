@@ -1,14 +1,17 @@
-.shell {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: transparent;
-}
-
+/*
+ * 应用顶栏样式。
+ *
+ * 桌面化后本文件只承载 `.header`：外层高度与滚动区由 `AppView.module.css`
+ * 的 `.appView` / `.appViewBody` 承担，因此这里不再出现 `100vh` 与任何
+ * 整屏容器类（旧的 `.shell` / `.shellFill` / `.mainFill` / `.mainBleed`）。
+ */
 .header {
   position: sticky;
   top: 0;
-  z-index: 10;
+  /* 顶栏与 Dock 同层：高于正文、低于菜单/弹层/上下文/Toast。
+   * 旧值 10 越过了 tokens.css 全部八层令牌（最高 --z-toast: 7），
+   * 会让顶栏盖住弹层，属于层级缺陷。 */
+  z-index: var(--z-dock);
   display: flex;
   align-items: center;
   gap: var(--space-6);
@@ -26,6 +29,34 @@
 
 .header::-webkit-scrollbar {
   display: none;
+}
+
+/* 返回桌面按钮：应用容器的唯一出口，放在品牌左侧，
+ * 保证任何缩放档位下都先于品牌可见（顶栏横向滚动时它不会被挤出视野）。 */
+.backButton {
+  position: relative;
+  height: var(--control-height-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* 视觉 36px，命中区扩到 44x44 */
+.backButton::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--touch-target) - var(--control-height-sm)) / -2);
+}
+
+.backButton:hover {
+  color: var(--text-primary);
+  background: var(--bg-subtle);
 }
 
 .brand {
@@ -134,79 +165,9 @@
   background: var(--bg-subtle);
 }
 
-.main {
-  flex: 1;
-  width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
-  /* 底部留白从 64 收到 48：写信页要把纸张底边对齐到「视口 - 页脚」，
-   * 过大留白会把纸张压矮，观感上像是纸没铺满。 */
-  padding: var(--space-6) var(--space-6) var(--space-8);
-}
-
-/*
- * 出血主内容区：桌面要占满可视区。
- *
- * 只去掉最大宽度与内边距，不加负边距 —— 负边距会把滚动条宽度算进 100vw，
- * 在 Windows 与 macOS 上分别偏出几像素，横向出现滚动条。
- */
-/*
- * 整屏页面骨架：主内容区吃满剩余高度。
- * 写信页靠它把「一屏一页信纸」变成纯 CSS 事实，不再用 JS 反复测高。
- *
- * ═══ 为什么是 min-height 而不是 height ═══
- * 旧实现写 height:100vh + overflow:hidden，等于「永远只有一屏，多出来的
- * 一律裁掉」。浏览器放大到 250% 时视口只剩 432×280，顶栏 / 标题 / 工具栏
- * 这些固定 CSS 像素的装饰就把高度吃光了，纸张槽位实测为 0 —— 纸张被压到
- * 兜底尺寸后再被裁掉，用户看到的就是「整页被挤压成一张变形的纸」。
- *
- * 参考站点的行为相反：纸保持可读尺寸，装不下就让页面滚动。
- * 因此这里改成 min-height（至少一屏，装不下则被内容撑高）+ 不裁切，
- * 由文档自然产生纵向滚动条。
- */
-.shellFill {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: transparent;
-}
-
-.mainFill {
-  /*
-   * 高度固定为「视口 − 顶栏」，但**不裁切**（不写 overflow:hidden）。
-   *
-   * 为什么必须是固定高度而不是 min-height：页面内部要按「一屏」分配高度，
-   * 侧栏才能在自己那一行里滚动。用 min-height 时高度由内容决定，侧栏表单
-   * （1280×720 下实测 675px）会把整行撑高、页面莫名出现滚动条，
-   * 而纸张列也被一起拉长。
-   *
-   * 为什么不能裁切：浏览器放大到 250% 时纸张需要的最小高度（400+）超过
-   * 一屏剩余空间，内容会溢出这个盒子——overflow 保持 visible，溢出部分
-   * 自然撑出文档滚动区，用户滚动即可看全整张纸，而不是被裁掉。
-   */
-  box-sizing: border-box;
-  height: calc(100vh - 64px);
-  /* min-height:0 必须显式写：flex 项默认 min-height:auto，
-   * 内容比 656 高时它会把主区顶到 788，页面就多出一条滚动条
-   * （实测 1280×720 下 docH 852）。写 0 后主区严格等于一屏，
-   * 内部各行按可用高度分配，侧栏在自己那一行里滚动。 */
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  /* 垂直内边距收到 12：整屏页面的高度全部让给纸张与翻页器 */
-  padding: var(--space-3) var(--space-6);
-}
-
-.mainBleed {
-  flex: 1;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-}
-
 .footer {
   /* 页脚从 24/32 收到 12/32：它只承载一行品牌信息，
-   * 收窄后写信页能把纸张底边压到更接近视口底部。 */
+   * 收窄后写信页能把纸张底边压到更接近滚动容器底部。 */
   padding: var(--space-3) var(--space-6);
   border-top: 1px solid var(--border);
   color: var(--text-secondary);
@@ -233,9 +194,5 @@
   .navLink {
     white-space: nowrap;
     font-size: var(--font-size-sm);
-  }
-
-  .main {
-    padding: var(--space-4) var(--space-4) var(--space-8);
   }
 }

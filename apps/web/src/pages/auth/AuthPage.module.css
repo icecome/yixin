@@ -1,5 +1,7 @@
 .page {
-  min-height: 100vh;
+  /* 登录页不在应用容器内，父级是 #root，其 height: 100% 已锁死视口；
+     min-height: 100% 保证内容不足一屏时也铺满，同时不再用 vh 撑高文档。 */
+  min-height: 100%;
   display: grid;
   place-items: center;
   padding: var(--space-8) var(--space-5);
@@ -158,7 +160,8 @@
   place-items: center;
   background: var(--scrim);
   padding: var(--space-5);
-  z-index: 20;
+  /* 登录页不在应用容器内，全屏遮罩只需压过自身内容，不进弹层栈 */
+  z-index: var(--z-dock);
 }
 
 .dialogBody {

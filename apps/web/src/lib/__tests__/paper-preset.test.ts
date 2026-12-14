@@ -459,26 +459,26 @@ describe('fitSheet 正方形字格', () => {
     }
   });
 
-  it('纸高被钳制：小视口不塌陷、大视口不变成一整面墙', () => {
+  it('纸高被钳制：小槽位不塌陷、大槽位不变成一整面墙', () => {
     const tiny = fitSheet(120, 19);
     // 下限 = MIN_HEIGHT：槽位再小，纸也要保持「能写字」的可读尺寸，
-    // 装不下的部分交给页面滚动，而不是把纸压成一条
+    // 装不下的部分交给滚动容器滚动，而不是把纸压成一条
     expect(tiny.height).toBe(MIN_HEIGHT);
-    // 上限 = 基准纸高 × 1.5：2K / 4K 屏上纸仍是一张信笺
+    // 上限 = 基准纸高 × 1.5：大槽位下纸仍是一张信笺
     const huge = fitSheet(4000, 19);
     expect(huge.height).toBe(Math.round(BASE_HEIGHT * 1.5));
-    // 超上限后继续放大视口，纸面与字数都不再变化
+    // 超上限后继续放大槽位，纸面与字数都不再变化
     const huge2 = fitSheet(6000, 19);
     expect(huge2.height).toBe(huge.height);
     expect(huge2.perLine).toBe(huge.perLine);
   });
 
-  it('浏览器放大后纸张不塌陷：CSS 尺寸不低于 MIN_HEIGHT，由页面滚动承接', () => {
+  it('浏览器放大后纸张不塌陷：CSS 尺寸不低于 MIN_HEIGHT，由滚动容器滚动承接', () => {
     // 旧策略是「纸张物理尺寸守恒」：放大后让纸的 CSS 尺寸等比缩小，
     // 结果 250% 下纸只剩 190px 高，字被压成一团——用户实测的
     // 「整页挤压成变形的纸」正是这个思路的产物。
     // 新策略对齐参考站点：纸保持可读的 CSS 尺寸（不跟着缩放缩小），
-    // 视口装不下时页面滚动。
+    // 滚动容器装不下时由容器滚动。
     const baseSlot = 784;
     for (const zoom of [1.25, 1.5, 2, 2.5, 3]) {
       const slotCss = Math.round(baseSlot / zoom);

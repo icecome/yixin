@@ -5,12 +5,15 @@
   box-sizing: border-box;
 }
 
+/* 锁死视口：文档不再滚动，滚动权下放到 .appViewBody。
+   这三条是全站唯一滚动模型的地基，任何组件不得用 vh 单位撑高文档。 */
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
   padding: 0;
+  overflow: hidden;
 }
 
 body {

@@ -1,0 +1,36 @@
+/*
+ * 路由懒加载骨架。
+ *
+ * 只做「内容还没到」的占位，不做转圈：转圈表达的是「在等一个不定长的
+ * 过程」，而这里等的是本地 chunk，长度可预期；一个转圈还会让首屏在
+ * chunk 到达瞬间从「旋转」跳到「有内容」，视觉上比空白更响。
+ *
+ * 尺寸对齐真实页面：标题条 + 正文行的比例与 `.appViewBody` 里常见页面
+ * 一致，chunk 到达时高度变化尽量小，避免把下方的滚动位置顶掉。
+ */
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  min-height: 100%;
+}
+
+.bar {
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-subtle);
+}
+
+.title {
+  width: 38%;
+  height: 24px;
+}
+
+.line {
+  height: 14px;
+}
+
+/* 最后一行短一截，读起来像自然段落的收尾，不像被截断的占位 */
+.lineShort {
+  width: 62%;
+}

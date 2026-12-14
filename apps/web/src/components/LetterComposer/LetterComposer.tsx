@@ -67,7 +67,9 @@ export function LetterComposer({
   // 一个汉字的实际步进：横排 = 字号；竖排由字体竖排度量决定（≠ 字号）
   const charAdvance = useCharAdvance(bodyPx, letterLayout, 'var(--font-letter)');
 
-  // 纸面规格：父级给了 size 就用父级的（写作/预览共用同一张纸），否则自己量
+  // 纸面规格：父级给了 size 就用父级的（写作/预览共用同一张纸），否则自己量。
+  // 量的是「槽位在最近可滚动祖先（.appViewBody）里还剩多高」，不是视口高度：
+  // 锁死视口后文档不滚，把顶栏算进可用空间会让纸张被高估、翻页器挤出可视区。
   const measured = useSheetSize(bodyPx, letterLayout, charAdvance);
   // 只把高度交给 fitSheet：宽度由高度按比例派生，行数才是整数。
   // 若把「已算好的宽度」当 maxWidth 传进来，高度会被宽度反推，

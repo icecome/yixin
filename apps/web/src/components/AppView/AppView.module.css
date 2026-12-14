@@ -1,0 +1,35 @@
+/*
+ * 应用容器：全站唯一滚动点。
+ *
+ * 三段结构见 docs/05-desktop/02-布局地基.md §3.3：
+ *   .appView        撑满 #root，纵向 flex，自身不滚
+ *     .appViewHeader 固定高度，不参与分配
+ *     .appViewBody   吃掉剩余高度并承接滚动
+ *
+ * 任何「撑高文档」的写法（100vh、min-height: 100vh）都会让
+ * documentElement 出现滚动条，与本文件的前提冲突。
+ */
+.appView {
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.appViewHeader {
+  flex: 0 0 auto;
+}
+
+/* 页脚固定高度、不参与剩余空间分配：它一旦被 `.appViewBody` 挤压，
+ * 写信页「一屏一页」的高度基准就会随内容浮动。 */
+.appViewFooter {
+  flex: 0 0 auto;
+}
+
+.appViewBody {
+  flex: 1 1 auto;
+  /* min-height: 0 必须显式写：flex 项默认 min-height: auto，
+   * 内容超出时会把容器顶高，滚动条就跑到外层而不是这里。 */
+  min-height: 0;
+  overflow: auto;
+}

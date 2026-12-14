@@ -18,6 +18,7 @@ import {
 } from '@chisu/shared-types';
 
 import { useLogin, useRegister } from '../../features/auth/api';
+import { useFocusTrap } from '../../features/desktop/use-focus-trap';
 import { DevIdentityPicker } from '../../features/auth/DevIdentityPicker';
 import { readErrorCode, readErrorMessage, readFieldErrors } from '../../lib/http';
 import styles from './AuthPage.module.css';
@@ -134,48 +135,22 @@ export function AuthPage() {
   // 弹窗：ESC 关闭 + 焦点陷阱 + 关闭后焦点回到触发元素
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const dialogTitleRef = useRef<HTMLHeadingElement | null>(null);
-  const lastFocusedRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (!showTerms) return;
-    lastFocusedRef.current = document.activeElement as HTMLElement | null;
-    dialogTitleRef.current?.focus();
-
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setShowTerms(false);
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      const root = dialogRef.current;
-      if (root === null) return;
-      const focusable = root.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      );
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      lastFocusedRef.current?.focus();
-    };
-  }, [showTerms]);
 
   const closeTerms = useCallback((accepted: boolean) => {
     setShowTerms(false);
     if (accepted) setAcceptedTerms(true);
   }, []);
+
+  const dismissTerms = useCallback((): void => {
+    closeTerms(false);
+  }, [closeTerms]);
+
+  useFocusTrap({
+    active: showTerms,
+    containerRef: dialogRef,
+    initialFocusRef: dialogTitleRef,
+    onEscape: dismissTerms,
+  });
 
   const termsDialog = useMemo(() => {
     if (!showTerms) return null;

@@ -1,8 +1,8 @@
 /* 写信页
  *
  * 布局要点：
- *   .page 高度由 useFitHeight 实测给出（视口 - 页脚 - 间距），
- *   所以整页恰好一屏，页面本身不出现纵向滚动条。
+ *   .page 高度由 useFitHeight 实测给出（滚动容器 - 页脚 - 间距），
+ *   所以整页恰好一屏，滚动容器本身不出现纵向滚动条。
  *   .body 与 .previewBody 二选一显示（hidden 切换），两者高度都吃满剩余空间，
  *   纸张尺寸因此只由「可用高度」决定，切换视图时纸张不变。
  */
@@ -11,12 +11,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  /* 吃满 main 的剩余高度：AppShell 在 /compose 用 fill 模式，
-   * main 是 flex 列且高度确定，这里 flex:1 才能把「一屏一页」落到实处。
+  /* 吃满应用容器的剩余高度：AppView 的 .appViewBody 是 flex 列且高度确定，
+   * 这里 flex:1 才能把「一屏一页」落到实处。
    *
    * 不写 min-height: 0 —— flex 项默认 min-height:auto 等于「内容最小高度」，
    * 正是我们需要的：浏览器放大后一屏装不下整张纸时，页面被内容撑高、
-   * 由文档滚动承接，而不是把纸张压扁、让它与侧栏互相覆盖。
+   * 由应用容器滚动承接，而不是把纸张压扁、让它与侧栏互相覆盖。
    */
   flex: 1 1 auto;
 }

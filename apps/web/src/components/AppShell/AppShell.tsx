@@ -1,12 +1,16 @@
 /**
- * AppShell：全站骨架（顶栏 + 主内容区 + 页脚）。
+ * AppShell：应用顶栏与可选页脚。
+ *
+ * 桌面化后骨架拆成两层：本组件只提供顶栏（品牌 / 导航 / 主题 / 身份）
+ * 与页脚，高度与滚动区由 `AppView` 的 `.appView` / `.appViewBody` 承担。
+ * 因此这里不再声明任何高度，也不再有主内容区——全屏应用模型下
+ * 滚动权统一交给 `.appViewBody`。
  *
  * 角色差异只在导航项：
  * - 公共：首页 / 写信 / 编号查信；
  * - 注册：额外「我的邮箱」。
  * 主题切换对所有角色可见，匿名也可用。
  */
-import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 
 import { AccountMenu } from '../../features/auth/AccountMenu';
@@ -15,23 +19,14 @@ import { useIsAuthenticated } from '../../features/session/use-session';
 import styles from './AppShell.module.css';
 
 export interface AppShellProps {
-  children: ReactNode;
   /**
-   * 主内容区是否「出血」到整屏。
+   * 返回桌面回调。
    *
-   * 首页是桌面，需要脱离 `main` 的 1200px 最大宽度与内边距；
-   * 其它页面保持原有版心。用显式属性而不是在首页写负边距，
-   * 因为负边距会把滚动条宽度、`100vw` 与内边距的差值算错。
+   * 只有应用容器内的页面才需要返回桌面，桌面本身不传；
+   * 传入时顶栏左侧渲染「返回桌面」按钮，这是焦点回位的入口之一
+   * （另一入口是 Esc，由 `AppView` 监听）。
    */
-  bleed?: boolean;
-  /**
-   * 主内容区是否吃满剩余视口高度且不产生页面滚动。
-   *
-   * 写信页要求「一屏一页信纸」：整页高度必须恰好是视口减顶栏减页脚，
-   * 纸张才能按剩余空间定尺寸。用整页滚动 + JS 测高会在页脚与内边距上
-   * 反复对不齐，交给 flex 布局更稳。
-   */
-  fill?: boolean;
+  onBackToDesktop?: () => void;
 }
 
 /** 顶栏图标（统一 18px / 1.6 stroke）。 */
@@ -45,77 +40,80 @@ function MailIcon() {
 }
 
 /**
- * 渲染页面骨架。
+ * 渲染应用顶栏。
  * @param props 见 {@link AppShellProps}。
  */
-export function AppShell({ children, bleed = false, fill = false }: AppShellProps) {
+export function AppShell({ onBackToDesktop }: AppShellProps) {
   const authenticated = useIsAuthenticated();
   const { theme, toggle } = useTheme();
 
   return (
-    <div className={fill ? styles.shellFill : styles.shell}>
-      <header className={styles.header}>
-        <NavLink to="/" className={styles.brand} aria-label="YIXIN 信笺 首页">
-          <span className={styles.brandMark} aria-hidden="true">
-            <MailIcon />
-          </span>
-          <span className={styles.brandText}>YIXIN</span>
-          <span className={styles.brandSub}>普通收信与发信</span>
+    <header className={styles.header}>
+      {onBackToDesktop ? (
+        <button type="button" className={styles.backButton} onClick={onBackToDesktop}>
+          返回桌面
+        </button>
+      ) : null}
+
+      <NavLink to="/" className={styles.brand} aria-label="YIXIN 信笺 首页">
+        <span className={styles.brandMark} aria-hidden="true">
+          <MailIcon />
+        </span>
+        <span className={styles.brandText}>YIXIN</span>
+        <span className={styles.brandSub}>普通收信与发信</span>
+      </NavLink>
+
+      <nav className={styles.nav} aria-label="主导航">
+        <NavLink to="/" end className={({ isActive }) => (isActive ? `${styles.navLink} ${styles.navActive}` : styles.navLink)}>
+          首页
         </NavLink>
-
-        <nav className={styles.nav} aria-label="主导航">
-          <NavLink to="/" end className={({ isActive }) => (isActive ? `${styles.navLink} ${styles.navActive}` : styles.navLink)}>
-            首页
-          </NavLink>
+        <NavLink
+          to="/compose"
+          className={({ isActive }) => (isActive ? `${styles.navLink} ${styles.navActive}` : styles.navLink)}
+        >
+          写信
+        </NavLink>
+        <NavLink
+          to="/find"
+          className={({ isActive }) => (isActive ? `${styles.navLink} ${styles.navActive}` : styles.navLink)}
+        >
+          编号查信
+        </NavLink>
+        {authenticated ? (
           <NavLink
-            to="/compose"
+            to="/inbox"
             className={({ isActive }) => (isActive ? `${styles.navLink} ${styles.navActive}` : styles.navLink)}
           >
-            写信
+            我的邮箱
           </NavLink>
-          <NavLink
-            to="/find"
-            className={({ isActive }) => (isActive ? `${styles.navLink} ${styles.navActive}` : styles.navLink)}
-          >
-            编号查信
-          </NavLink>
-          {authenticated ? (
-            <NavLink
-              to="/inbox"
-              className={({ isActive }) => (isActive ? `${styles.navLink} ${styles.navActive}` : styles.navLink)}
-            >
-              我的邮箱
-            </NavLink>
-          ) : null}
-        </nav>
+        ) : null}
+      </nav>
 
-        <div className={styles.right}>
-          <button
-            type="button"
-            className={styles.themeButton}
-            onClick={toggle}
-            aria-label={theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题'}
-          >
-            {theme === 'dark' ? '亮色' : '暗色'}
-          </button>
-          <AccountMenu />
-        </div>
-      </header>
+      <div className={styles.right}>
+        <button
+          type="button"
+          className={styles.themeButton}
+          onClick={toggle}
+          aria-label={theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题'}
+        >
+          {theme === 'dark' ? '亮色' : '暗色'}
+        </button>
+        <AccountMenu />
+      </div>
+    </header>
+  );
+}
 
-      <main
-        className={[bleed ? styles.mainBleed : styles.main, fill ? styles.mainFill : ""]
-          .filter((name) => name.length > 0)
-          .join(" ")}
-      >
-        {children}
-      </main>
-
-      {/* 出血页与整屏页都不渲染页脚：它们要占满视口，页脚只会挤掉可用高度 */}
-      {bleed || fill ? null : (
-        <footer className={styles.footer} data-app-footer>
-          <span>YIXIN 信笺 · 每封信都有唯一编号</span>
-        </footer>
-      )}
-    </div>
+/**
+ * 页脚：只承载一行品牌信息。
+ *
+ * 是否渲染由 `AppView` 决定（写信页要整屏给纸张，不渲染页脚）；
+ * `data-app-footer` 是既有约定，端到端脚本据此区分有无页脚的页面。
+ */
+export function AppShellFooter() {
+  return (
+    <footer className={styles.footer} data-app-footer>
+      <span>YIXIN 信笺 · 每封信都有唯一编号</span>
+    </footer>
   );
 }

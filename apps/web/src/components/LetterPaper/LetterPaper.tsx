@@ -95,7 +95,9 @@ export function LetterPaper({
   // 一个汉字的实际步进：横排 = 字号；竖排由字体竖排度量决定
   const charAdvance = useCharAdvance(bodyPx, letterLayout, 'var(--font-letter)');
 
-  // 自己量槽位：预览没有工具栏，可用高度更大，纸也更大
+  // 自己量槽位：预览没有工具栏，可用高度更大，纸也更大。
+  // 基准与写作页一致——都是最近的滚动容器（.appViewBody），不是视口：
+  // 两者用同一把尺子，写作与预览才是同一张纸。
   const measured = useSheetSize(bodyPx, letterLayout, charAdvance);
 
   // 与写作页同一套规格：纸高取整到整数行，行距由字号决定
