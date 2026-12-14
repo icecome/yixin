@@ -35,11 +35,14 @@ model User {
   interests    String  @default("[]") // JSON 文本数组
   writingStyle String? @map("writing_style")
 
-  sentLetters     Letter[]       @relation("SentLetters")
-  receivedLetters Letter[]       @relation("ReceivedLetters")
+  sentLetters     Letter[]         @relation("SentLetters")
+  receivedLetters Letter[]         @relation("ReceivedLetters")
   receipts        ReadReceipt[]
   events          LetterEvent[]
   refreshTokens   RefreshToken[]
+  panelItems      PanelItem[]
+  panelIcons      PanelIconAsset[]
+  panelLayout     PanelLayout?
 
   @@map("users")
 }
@@ -98,61 +101,61 @@ model Relationship {
 // senderId / recipientId 可空：注册用户发信写用户 id + 邮箱快照；
 // 匿名用户只写邮箱，用户外键为空（不为外部邮箱创建影子账号）。
 model Letter {
-  id                   String    @id
-  senderId             String?   @map("sender_id")
-  recipientId          String?   @map("recipient_id")
+  id          String  @id
+  senderId    String? @map("sender_id")
+  recipientId String? @map("recipient_id")
 
   // ── 展示与寻址（公共编号 + 邮箱往来） ──
   /// 公共编号，格式 YX-YYYYMMDD-XXXX；大小写归一后唯一
-  letterNo             String?   @unique @map("letter_no")
+  letterNo             String?            @unique @map("letter_no")
   /// 发件展示邮箱：注册取账号邮箱，匿名取联系邮箱或「匿名访客」
-  fromEmail            String?   @map("from_email")
+  fromEmail            String?            @map("from_email")
   /// 收件邮箱（必填）
-  toEmail              String?   @map("to_email")
+  toEmail              String?            @map("to_email")
   /// 匿名联系邮箱（仅作为回信线索，不创建账号）
-  contactEmail         String?   @map("contact_email")
+  contactEmail         String?            @map("contact_email")
   /// 注册发件人的账号邮箱快照
-  fromAccountEmail     String?   @map("from_account_email")
+  fromAccountEmail     String?            @map("from_account_email")
   /// 发件人落款：注册用户默认取 displayName，匿名用户可为空或自填
-  signature            String?   @map("signature")
+  signature            String?            @map("signature")
   /// 是否在信中向收件人展示发件邮箱（false 时展示昵称）
-  showEmail            Boolean   @default(true) @map("show_email")
+  showEmail            Boolean            @default(true) @map("show_email")
   /// ACCOUNT | ANONYMOUS
-  source               String    @default("ACCOUNT")
+  source               String             @default("ACCOUNT")
   /// private | public
-  visibility           String    @default("private")
+  visibility           String             @default("private")
   /// 富文本正文（入库前白名单清洗）
-  contentHtml          String?   @map("content_html")
+  contentHtml          String?            @map("content_html")
   /// 纯文本正文（搜索与摘要）
-  contentText          String?   @map("content_text")
+  contentText          String?            @map("content_text")
   /// 正文分块数：0 表示短文本走 contentHtml/contentText，>0 表示长文本走 chunks 表
-  contentChunkCount    Int       @default(0) @map("content_chunk_count")
+  contentChunkCount    Int                @default(0) @map("content_chunk_count")
   /// 图片附件（与信同生命周期，删除信时级联删除）
   attachments          LetterAttachment[]
-  replyToId            String?   @map("reply_to_id") // 回信指向原信
-  rootLetterId         String?   @map("root_letter_id") // 对话串根（thread_id）
+  replyToId            String?            @map("reply_to_id") // 回信指向原信
+  rootLetterId         String?            @map("root_letter_id") // 对话串根（thread_id）
   subject              String?
-  contentMd            String    @default("") @map("content_md")
-  status               String    @default("DRAFT") // 见 §5.1
-  version              Int       @default(1) // 乐观锁
-  envelopeType         String?   @map("envelope_type") // 仅情感表达，不参与 ETA
-  etaAt                DateTime? @map("eta_at") // seal 时快照
-  etaSnapshot          String?   @map("eta_snapshot") // JSON 文本：EtaResult
-  deliveryRuleSnapshot String?   @map("delivery_rule_snapshot") // JSON 文本：规则版本串
-  recallDeadlineAt     DateTime? @map("recall_deadline_at") // sent_at + W
-  sealedAt             DateTime? @map("sealed_at")
-  sentAt               DateTime? @map("sent_at")
-  inTransitAt          DateTime? @map("in_transit_at")
-  deliveredAt          DateTime? @map("delivered_at")
-  openedAt             DateTime? @map("opened_at")
-  repliedAt            DateTime? @map("replied_at")
-  recalledAt           DateTime? @map("recalled_at")
-  createdAt            DateTime  @default(now()) @map("created_at")
-  updatedAt            DateTime  @updatedAt @map("updated_at")
-  deletedAt            DateTime? @map("deleted_at")
+  contentMd            String             @default("") @map("content_md")
+  status               String             @default("DRAFT") // 见 §5.1
+  version              Int                @default(1) // 乐观锁
+  envelopeType         String?            @map("envelope_type") // 仅情感表达，不参与 ETA
+  etaAt                DateTime?          @map("eta_at") // seal 时快照
+  etaSnapshot          String?            @map("eta_snapshot") // JSON 文本：EtaResult
+  deliveryRuleSnapshot String?            @map("delivery_rule_snapshot") // JSON 文本：规则版本串
+  recallDeadlineAt     DateTime?          @map("recall_deadline_at") // sent_at + W
+  sealedAt             DateTime?          @map("sealed_at")
+  sentAt               DateTime?          @map("sent_at")
+  inTransitAt          DateTime?          @map("in_transit_at")
+  deliveredAt          DateTime?          @map("delivered_at")
+  openedAt             DateTime?          @map("opened_at")
+  repliedAt            DateTime?          @map("replied_at")
+  recalledAt           DateTime?          @map("recalled_at")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+  deletedAt            DateTime?          @map("deleted_at")
 
-  sender    User?        @relation("SentLetters", fields: [senderId], references: [id])
-  recipient User?        @relation("ReceivedLetters", fields: [recipientId], references: [id])
+  sender    User?                @relation("SentLetters", fields: [senderId], references: [id])
+  recipient User?                @relation("ReceivedLetters", fields: [recipientId], references: [id])
   job       DeliveryJob?
   events    LetterEvent[]
   receipts  ReadReceipt[]
@@ -253,23 +256,23 @@ model LetterContentChunk {
 // 为什么单独存表而不内联进 contentHtml：base64 会让单张图膨胀成上百万字符，
 // 与分块存储（CHUNK_MAX_CHARS = 20000）直接冲突；且附件需要独立的鉴权与清理策略。
 model LetterAttachment {
-  id          String   @id
+  id           String   @id
   /// 为空表示「已上传待绑定」：写信阶段先落盘，寄出时再绑到信上
-  letterId    String?  @map("letter_id")
+  letterId     String?  @map("letter_id")
   /// 磁盘上的存储名（hash + 扩展名），不对外暴露
-  storedName  String   @map("stored_name")
+  storedName   String   @map("stored_name")
   /// 原始文件名，展示用
-  originalName String  @map("original_name")
+  originalName String   @map("original_name")
   /// image/webp 等 MIME
-  mimeType    String   @map("mime_type")
+  mimeType     String   @map("mime_type")
   /// 字节数
-  byteSize    Int      @map("byte_size")
+  byteSize     Int      @map("byte_size")
   /// 像素宽高（压平后），用于详情页预留占位避免抖动
-  width       Int
-  height      Int
+  width        Int
+  height       Int
   /// 排序序号，按上传顺序
-  seq         Int      @default(0)
-  createdAt   DateTime @default(now()) @map("created_at")
+  seq          Int      @default(0)
+  createdAt    DateTime @default(now()) @map("created_at")
 
   letter Letter? @relation(fields: [letterId], references: [id], onDelete: Cascade)
 
@@ -291,4 +294,55 @@ model ReadReceipt {
   @@unique([letterId, readerId], map: "uq_read_receipt")
   @@index([readerId])
   @@map("read_receipts")
+}
+
+// ───────────────────────── 桌面项（桌面 / 启动菜单 / Dock 三态共用） ─────────────────────────
+model PanelItem {
+  id        String   @id
+  ownerId   String   @map("owner_id")
+  kind      String // builtin | link | folder
+  title     String
+  target    String // builtin: 路由；link: 绝对 URL（写入前过 normalizePanelUrl）
+  placement String   @default("menu") // desktop | menu | dock
+  sort      Int      @default(0) // 同一 placement 内排序
+  iconId    String?  @map("icon_id")
+  iconMode  String   @default("auto") @map("icon_mode") // auto | preset | favicon | upload | letter
+  hidden    Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  owner User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  icon  PanelIconAsset? @relation(fields: [iconId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, placement, sort])
+  @@map("panel_items")
+}
+
+// ───────────────────────── 图标资产 ─────────────────────────
+model PanelIconAsset {
+  id         String   @id
+  ownerId    String   @map("owner_id")
+  mimeType   String   @map("mime_type")
+  storedName String   @map("stored_name") // 随机名，禁原始名
+  width      Int
+  height     Int
+  sourceUrl  String?  @map("source_url") // 抓取来源，便于排查
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  owner User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  items PanelItem[]
+
+  @@map("panel_icon_assets")
+}
+
+// ───────────────────────── 用户桌面偏好 ─────────────────────────
+model PanelLayout {
+  ownerId   String   @id @map("owner_id")
+  view      String   @default("desktop") // desktop | list
+  columns   Int? // null = 自适应
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@map("panel_layouts")
 }

@@ -28,6 +28,13 @@ const DEFAULT_HTTP_STATUS: Record<ErrorCode, number> = {
   INTERESTS_INVALID: 400,
   TIMEZONE_INVALID: 400,
   PROFILE_INCOMPLETE: 403,
+  // PANEL_ITEM_LIMIT 用 500 而非 400：它不是入参错误，是服务端资源上限。
+  // ICON_FETCH_FAILED 用 502：失败原因在第三方站点，不在本服务。
+  PANEL_ITEM_LIMIT: 500,
+  PANEL_URL_INVALID: 400,
+  PANEL_BUILTIN_IMMUTABLE: 400,
+  ICON_UPLOAD_FAILED: 400,
+  ICON_FETCH_FAILED: 502,
 };
 
 export class DomainError extends Error {

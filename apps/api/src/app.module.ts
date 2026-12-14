@@ -1,5 +1,5 @@
 /**
- * 顶层装配：CoreModule（@Global）+ Auth + Identity + Letter + Delivery + DevModule（条件）。
+ * 顶层装配：CoreModule（@Global）+ Auth + Identity + Letter + Delivery + Panel + DevModule（条件）。
  *
  * 认证：全局注册 `JwtAuthGuard`（APP_GUARD）。免认证路由用 `@Public()` 标注
  * （健康检查、`/auth/register|login|refresh|terms`、`/dev/users`）。
@@ -14,6 +14,7 @@ import { IdentityModule } from './modules/identity/identity.module';
 import { LetterModule } from './modules/letter/letter.module';
 import { DeliveryModule } from './modules/delivery/delivery.module';
 import { DevModule } from './modules/dev/dev.module';
+import { PanelModule } from './modules/panel/panel.module';
 
 const isProduction = (): boolean => process.env.NODE_ENV === 'production';
 
@@ -27,6 +28,7 @@ export function buildAppModule(withDev: boolean = !isProduction()): DynamicModul
     IdentityModule,
     LetterModule,
     DeliveryModule,
+    PanelModule,
   ];
   if (withDev) {
     imports.push(DevModule);

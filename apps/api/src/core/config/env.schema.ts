@@ -35,6 +35,10 @@ export interface AppEnv {
   ATTACHMENT_MAX_COUNT: number;
   /** 附件落盘目录，相对 apps/api 或绝对路径 */
   ATTACHMENT_DIR: string;
+  /** 面板图标单张上限（字节），默认 512KB：图标只在 64px 方块里显示，不需要大图 */
+  ICON_MAX_BYTES: number;
+  /** 图标落盘目录，相对 apps/api 或绝对路径。与附件分开，便于单独清理 */
+  ICON_DIR: string;
 }
 
 function readInt(raw: string | undefined, fallback: number): number {
@@ -94,5 +98,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     ATTACHMENT_MAX_BYTES: readInt(source.ATTACHMENT_MAX_BYTES, 2 * 1024 * 1024),
     ATTACHMENT_MAX_COUNT: readInt(source.ATTACHMENT_MAX_COUNT, 3),
     ATTACHMENT_DIR: readString(source.ATTACHMENT_DIR, 'uploads'),
+    ICON_MAX_BYTES: readInt(source.ICON_MAX_BYTES, 512 * 1024),
+    ICON_DIR: readString(source.ICON_DIR, 'uploads/icons'),
   };
 }
