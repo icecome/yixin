@@ -473,11 +473,17 @@ export interface Sheet {
    */
   contentOffset: number;
   /**
-   * 书写轴有效跨度（px）= perLine×charStep + 2×cellLead。
+   * 书写轴有效跨度（px）：.grid 的宽度（横排）/ 高度（竖排）。
    *
-   * 与版心跨度同值（edgePad 恒为 0）：首末字的对称留白由 cellLead 在
-   * 「首格内居中」承担，不再从跨度里预扣一段，避免留白算两遍。
-   * 视图层的 .grid 书写轴尺寸直接取此值。
+   * ═══ 改由 inkWidth / inkHeight 承担（2026-12-14 实测修正）═══
+   * 旧口径令 textSpan = 版心跨度，比真实内容宽多出 letterSpacing + cellLead
+   * （Edge 实测 N=17 / 19px / ls=6.833：内容宽 439.17，版心 448，旧值 454.83）。
+   * 下游只有 LetterComposer 用它作 GridEditor 的 inkWidth，于是 .grid 比版心
+   * 宽出一个字距，caretBoxOf 的 advance 基准也随之偏大。
+   *
+   * 新口径 = 真实内容宽：(perLine − 1)×charStep + charAdvance + 2×letterSpacing。
+   * 末字之后没有 letter-spacing，所以是 (N−1)×step + advance 而不是 N×step。
+   * charAdvance 不在 Sheet 里，故由 charStep 与 letterSpacing 反推。
    */
   textSpan: number;
   /** 正方形字格边长 / 每字沿书写方向的步进，px */
@@ -765,7 +771,21 @@ export function fitSheet(
    * 纯 padding 的空白——这正是「留白很大却放不下一个字」的直接成因之一。
    */
   const edgePad = 0;
-  const axisSpan = rawAxisSpan;
+
+  /*
+   * ═══ 书写轴真实内容宽（Edge 实测口径）═══
+   *
+   * 末字之后没有 letter-spacing，所以 N 个字的内容宽是
+   *   (N − 1) × charStep + charAdvance + 2 × letterSpacing
+   * 而不是 N × charStep + 2 × cellLead。两者相差约一个字距；
+   * 实测 N=17 / 19px / ls=6.833：内容 439.17，后者 454.83。
+   *
+   * charAdvance 不在入参里保留，用 charStep − letterSpacing 反推。
+   * letterSpacing 已被 clamp 到 ≥ 0：高 advance 字体在目标字数下
+   * charStep < advance 时 letterSpacing = 0，此时内容宽即 N×charStep，
+   * 与浏览器按 advance 步进的真实结果一致。
+   */
+  const textSpan = (perLine - 1) * charStep + (charStep - letterSpacing) + 2 * letterSpacing;
 
   /*
    * ═══ 版心居中偏移 ═══
@@ -819,7 +839,7 @@ export function fitSheet(
       perLine,
       inkWidth: columnCount * pitch,
       inkHeight: Ah,
-      textSpan: axisSpan,
+      textSpan,
       charStep,
       // 兼容旧字段：竖排字距 = 新字距补偿（非负值，由 advance 约束）
       verticalLetterSpacing: Math.max(0, letterSpacing),
@@ -835,7 +855,7 @@ export function fitSheet(
     perLine,
     inkWidth: Aw,
     inkHeight: Ah,
-    textSpan: axisSpan,
+    textSpan,
     charStep,
     verticalLetterSpacing: 0,
   };
@@ -870,6 +890,143 @@ export function ruleExtentOf(sheet: Sheet): number {
    * 末行与中间行严格等高；第 N 条线起点正好落在 extent 上，不绘制。
    */
   return count * sheet.pitch - RULE_WIDTH;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+ * 自由稿格（写作视图专用）
+ * ═══════════════════════════════════════════════════════════════════
+ *
+ * ═══ 为什么写作视图不能再用 fitSheet ═══
+ * fitSheet 是「纸张」的几何：纸高由槽位决定 → 行数由纸高决定 →
+ * 纸宽由 1/√2 比例派生 → 每行字数由纸宽决定。这条链的前提是
+ * 「一屏一页、装不下就翻页」。
+ *
+ * 窗口化之后窗口可以被拖动、缩放，纸高随窗口高度变 → 行数变 →
+ * 每行字数也跟着变。用户把窗口拉宽，稿子却在换行位置全部重排；
+ * 写第 3 页时看不见第 1 页。写作是「打字」，需要的是一条不限长的
+ * 连续文流，而不是一张会给收信人看的纸。
+ *
+ * ═══ 新口径：只由「可用宽度」推每行字数，行数不设上限 ═══
+ *   可写字数 N = min( floor((跨度 − 安全余量) / advance),   ← 不重叠硬上限
+ *                    floor(跨度 / 字格目标边长) )           ← 用户期望密度
+ *   charStep   = (跨度 + advance − SAFE_SLACK) / (N + 1)     ← 与 fitSheet 同式
+ *   cellLead   = letterSpacing + SAFE_SLACK / 2
+ *
+ * 复刻 fitSheet 的两条关键性质，保证「格纹 / 光标 / 文字」三者对齐：
+ *   1) 首末留白严格对称（旧公式是 1:3，cellLead 必须含 SAFE_SLACK/2）；
+ *   2) charStep ≥ advance 恒成立（`feasible` 分支兜住），否则按 advance
+ *      步进排字、按 charStep 画光标，越往右越错位。
+ *
+ * ═══ 行数为什么取 1 而不是真实值 ═══
+ * Sheet.lines 的语义是「一页几行」，写作视图没有页的概念；但视图层
+ * 与翻页器都读它，取 1 会让「共 1 页」这类推导失真。因此稿格模式下
+ * 视图层**不应再读 lines / inkHeight 决定纸张尺寸**，而是取
+ * textSpan 作书写轴宽度、让容器高度自行由内容撑开（见 step 2）。
+ * 这里给出 lines = 1 只为让 Sheet 结构保持合法，不参与任何布局计算。
+ *
+ * ═══ 竖排 ═══
+ * 书写轴变成纵向：跨度 = 可用高度，N = 每列字数，pitch = 列宽。
+ * 列宽按「字格目标边长」给，用户选 8 / 10 列时以该列数为准（列数是
+ * 视觉密度选项，写的时候也要能看见），因此这里不按跨度反推列数。
+ *
+ * @param span 可用跨度（横排 = 可用宽度，竖排 = 可用高度），px
+ * @param fontSize 正文字号
+ * @param layout 版式
+ * @param charAdvance 一个汉字的实测步进
+ * @param cols 竖排列数（8 / 10），横排忽略
+ * @param gapRatio 字距比例（相对字号）
+ */
+export function fitFreeSheet(
+  span: number,
+  fontSize: number,
+  layout: LetterLayout = 'horizontal',
+  charAdvance = fontSize,
+  cols: ColumnCount = 8,
+  gapRatio = DEFAULT_GAP_RATIO,
+): Sheet {
+  const gutter = 0;
+  const frameBand = 0;
+  const columnCount: ColumnCount = cols === 10 ? 10 : 8;
+  const safeSpan = Math.max(1, span);
+
+  /*
+   * 列宽：竖排取「字格目标边长」，与横排行距同源（LINE_HEIGHT_RATIO），
+   * 这样横竖排的字格密度一致，切换版式不会一格疏一格密。
+   * 至少留出 advance，否则字会压到相邻列上。
+   */
+  const pitch =
+    layout === 'vertical'
+      ? Math.max(Math.ceil(charAdvance), q4(Math.max(16, Math.round(fontSize * LINE_HEIGHT_RATIO))))
+      : q4(Math.max(16, Math.round(fontSize * LINE_HEIGHT_RATIO)));
+
+  /*
+   * 字格目标边长与 fitSheet 同式：字号 1.35 倍与「实测字宽 + 期望字距」
+   * 取大。用户调大字号后格数自然变少，不必另设规则。
+   */
+  const minGap = Math.max(2, Math.round(fontSize * MIN_GAP_RATIO));
+  const wantedGap = Math.max(minGap, Math.round(fontSize * gapRatio));
+  const wantedCell = Math.max(
+    Math.round(fontSize * CELL_RATIO),
+    Math.round(charAdvance) + wantedGap,
+  );
+
+  /*
+   * 两个上限缺一不可，与 fitSheet 完全同义：
+   *   geometric = 用户期望密度能排几个字
+   *   feasible  = 版心至少放得下 N 个自然字宽 + 安全余量
+   * 取小值后 charStep 一定 ≥ advance，文字步进与光标定位同源。
+   */
+  const geometric = Math.max(1, Math.floor(safeSpan / wantedCell));
+  const feasible = Math.max(1, Math.floor((safeSpan - SAFE_SLACK) / charAdvance));
+  const perLine = Math.min(geometric, feasible);
+
+  /*
+   * 与 fitSheet 同式：(N+1)×charStep = 跨度 + advance − 安全余量。
+   * 展开后首端留白与末端留白严格相等，且内容总宽恒留 SAFE_SLACK。
+   */
+  const charStep = (safeSpan + charAdvance - SAFE_SLACK) / (perLine + 1);
+  const letterSpacing = Math.max(0, charStep - charAdvance);
+  const cellLead = letterSpacing + SAFE_SLACK / 2;
+  // 与 fitSheet 同一口径：末字之后没有 letter-spacing，内容宽是
+  // (N−1)×step + advance + 2×letterSpacing，不是 N×step + 2×cellLead。
+  const textSpan = (perLine - 1) * charStep + charAdvance + 2 * letterSpacing;
+
+  /*
+   * 交叉轴：横排是行高（= pitch），竖排是字在列内的水平步进（= charStep）。
+   * 稿格没有框线，ink 尺寸就是「内容可写范围」，视图层据此画格纹：
+   *   横排 inkWidth = 可用宽度，格纹横向步长 = charStep
+   *   竖排 inkHeight = 可用高度，格纹纵向步长 = charStep
+   * lines 固定 1（见上方说明），不能被视图层当真。
+   */
+  const inkWidth = layout === 'vertical' ? columnCount * pitch : safeSpan;
+  const inkHeight = layout === 'vertical' ? safeSpan : pitch;
+
+  return {
+    width: layout === 'vertical' ? inkWidth : safeSpan,
+    height: layout === 'vertical' ? safeSpan : inkHeight,
+    pitch,
+    lines: 1,
+    perLine,
+    fontSize,
+    cellSize: wantedCell,
+    charStep,
+    letterSpacing,
+    cellLead,
+    edgePad: 0,
+    contentOffset: 0,
+    frameInsetTop: 0,
+    frameInsetBottom: 0,
+    frameInsetLeft: 0,
+    frameInsetRight: 0,
+    frameBand,
+    contentPadding: 0,
+    gutter,
+    cols: columnCount,
+    inkWidth,
+    inkHeight,
+    textSpan,
+    verticalLetterSpacing: layout === 'vertical' ? Math.max(0, letterSpacing) : 0,
+  };
 }
 
 /** 从 Sheet 取出纯尺寸。 */

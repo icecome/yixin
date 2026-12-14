@@ -9,7 +9,7 @@
   position: absolute;
   top: var(--desktop-rail-inset, 16px);
   right: var(--desktop-rail-inset, 16px);
-  z-index: var(--z-dock, 2);
+  z-index: var(--z-dock, 3);
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);

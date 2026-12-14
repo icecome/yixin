@@ -726,3 +726,461 @@
     padding: var(--space-3);
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════
+ * 稿格写作视图（窗口化，预览用）
+ * ═══════════════════════════════════════════════════════════════════
+ *
+ * 结构：
+ *   .freeCanvas      外部滚动容器 —— 唯一滚动点，格纹画在它身上
+ *     .freePaper     只承载 GridEditor，背景透明（不画纸）
+ *
+ * 与纸张模式的关键差异：
+ *   - 没有固定宽高比，宽度 = 列宽，高度 = 内容撑开；
+ *   - 格纹用 background-attachment: local，随内容一起滚，横线永远与字对齐；
+ *   - 翻页器不渲染（由 LetterComposer 的 freeform 分支决定）。
+ *
+ * 背景层的坐标系：letter-spacing 让首字落在 --cell-lead 处，
+ * 而 .row 的 padding-left 也是同一个值，因此格纹的竖线起点必须补
+ * --cell-lead，横线起点补 padding-block，否则线与字整体错开半个字距。
+ */
+.freeCanvas {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--write-pad-block, 32px) var(--write-pad-inline, 48px);
+  background-color: var(--write-canvas, var(--bg-surface));
+  background-attachment: local;
+  background-repeat: repeat;
+  border-radius: var(--radius-md);
+}
+
+.freeCanvas:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* 每一行一条横线：步长 = 行距，线宽 1px，落在行底 */
+.freeCanvas[data-pattern='ruled'] {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--rule-pitch) - 1px),
+    var(--write-rule) calc(var(--rule-pitch) - 1px),
+    var(--write-rule) var(--rule-pitch)
+  );
+}
+
+/* 方格：横线 + 竖线，竖线步长 = 字格步进 */
+.freeCanvas[data-pattern='grid'] {
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(var(--rule-pitch) - 1px),
+      var(--write-rule) calc(var(--rule-pitch) - 1px),
+      var(--write-rule) var(--rule-pitch)
+    ),
+    repeating-linear-gradient(
+      to right,
+      transparent 0,
+      transparent calc(var(--char-step) - 1px),
+      var(--write-rule) calc(var(--char-step) - 1px),
+      var(--write-rule) var(--char-step)
+    );
+}
+
+/* 点阵：格点平铺，步长 = 字格 × 行距 */
+.freeCanvas[data-pattern='dot'] {
+  background-image: radial-gradient(
+    circle at center,
+    var(--write-rule-strong) 0,
+    var(--write-rule-strong) 1px,
+    transparent 1px
+  );
+  background-size: var(--char-step) var(--rule-pitch);
+}
+
+.freePaper {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+/* 稿格模式下编辑器外壳不再有纸的投影与底色 */
+.freePaper :global(section[aria-label='正文编辑器']) {
+  display: block;
+  min-height: 0;
+}
+
+@media (max-width: 1023px) {
+  .freeCanvas {
+    padding: var(--space-5) var(--space-4);
+  }
+}
+
+/* ── 稿格模式：解除纸张模式的「收缩到内容宽」──
+ *
+ * 纸张模式下 .composerColumn 用 flex: 0 1 auto 收缩到纸宽，避免多出一段空白。
+ * 短语稿格模式下这是致命的：稿格宽度来自 .freeCanvas 的实测 clientWidth，
+ * 而 .freeCanvas 又撑在 .composerColumn 里 —— 收缩 + 实测 形成
+ * 「量宽度 → 变大 → 再量 → 更大」的自我放大循环（实测被撑到 12361px）。
+ *
+ * 因此稿格列必须由父级分配宽度（flex: 1 1 auto / width: 100%），
+ * 高度也一样：不能 min-height: 0 让内容撑空。 */
+.freeColumn {
+  /* 必须是 flex 列：.freeCanvas 靠 flex: 1 1 auto 吃掉剩余高度。
+   * 只写 flex:1 而不写 display:flex 时，子项的 flex 完全失效，
+   * 稿格退回 min-height（实测恒为 240px，后面几行掉出可视区）。 */
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.freeColumn > .freeCanvas {
+  width: 100%;
+  max-width: 100%;
+  /* 稿格必须吃掉列里剩余的全部高度，否则只剩 min-height（实测 240px），
+   * 后面几行正文被压在可视区外、要不停滚动才能看到当前行。 */
+  flex: 1 1 auto;
+  min-height: 240px;
+}
+
+/* 无格：不画任何格纹（与纸张模式的 blank 语义一致） */
+.freeCanvas[data-pattern='blank'] {
+  background-image: none;
+}
+
+/* //.freeCanvas 在窄屏下的高度 //.freeCanvas */
+/* ── 窄屏：.body 改为 flex: 0 0 auto（高度由内容决定），
+ * 稿格因此失去「撑满剩余高度」的父级，必须自己给出可见高度。
+ * 取 60dvh 而不是固定像素：手机竖屏与横屏的可视高差近 2 倍。
+ */
+@media (max-width: 1023px) {
+  .freeColumn {
+    flex: 0 0 auto;
+    min-height: 60dvh;
+  }
+
+  .freeColumn > .freeCanvas {
+    min-height: 60dvh;
+  }
+}
+
+/* ── 稿格宽度：不再由内容反推 ──
+ *
+ * 实测 .freeCanvas 的 CSS 宽度退化成 739px 而父列 700px：稿格是 flex 项，
+ * 其宽度参与父级列宽计算；元素越窄，Editor 按容量算出的 .grid 越窄，
+ * 触发换行、更窄……形成「宽度 → 内容 → 宽度」的下行循环。
+ * 用 width: 100% + flex-basis: 100% 把宽度钉在父级，量测链才会收敛。
+ */
+.freeColumn > .freeCanvas {
+  flex-basis: 100%;
+  width: 100%;
+  max-width: 100%;
+}
+
+/* 稿格内容从 padding 内缘起排：格纹 background-origin 默认是 padding-box，
+ * 起点与文字一致，首字格不会被格纹整体错开半个内边距。 */
+.freeCanvas[data-pattern='ruled'],
+.freeCanvas[data-pattern='grid'],
+.freeCanvas[data-pattern='dot'] {
+  background-origin: padding-box;
+  background-clip: padding-box;
+}
+
+/* ── 窗口化：页面不再靠外层滚动 ──
+ *
+ * 纸张模式依赖 `min-height: auto` 让内容把页面顶高、由 .appViewBody 滚动。
+ * 窗口化后外层是固定高度的窗口内容区，继续 auto 会让 .page 超出窗口
+ * （实测 .page 656px 落在 613px 的可视区里，顶部被标题栏裁掉）。
+ *
+ * 因此窗口内把 .page 改为可收缩：页面自身高度 = 窗口内容区高度，
+ * 装不下的部分交给 .freeCanvas 自己的 overflow。这条只在窗口挂载
+ * （[data-windowized]）时生效，保持旧全屏形态的行为不变。
+ */
+:global([data-windowized='true']) > .page {
+  min-height: 0;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+ * 左侧栏：三栏标签切换（对齐 Typora 的「文件 / 大纲」）
+ * ═══════════════════════════════════════════════════════════════════
+ *
+ * 结构：
+ *   .side             固定宽度，纵向 flex
+ *     .sideCard       form：标签行（固定） + 面板区（滚动） + 寄出（固定）
+ *       .sideTabs     三栏标签，选中项带下划线
+ *       .sidePane     当前栏内容，未选中项整块 hidden
+ *
+ * 简约原则：
+ *   - 不再有折叠箭头、分组边框、嵌套滚动；
+ *   - 同一时刻只有一栏可见，滚动只发生在这一栏里；
+ *   - 标签只用文字 + 下划线表达选中，不复用按钮底色。
+ */
+.body {
+  justify-content: stretch;
+  align-items: stretch;
+}
+
+.side {
+  flex: 0 0 300px;
+  width: 300px;
+  order: -1;
+  min-height: 0;
+  border-right: 1px solid var(--border-soft);
+  background: var(--bg-subtle);
+}
+
+.sideCard {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  height: 100%;
+  overflow: hidden;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+/* ── 标签行：文字 + 选中下划线，无底色块 ── */
+.sideTabs {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-4);
+  flex: 0 0 auto;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.sideTab,
+.sideTabActive {
+  position: relative;
+  padding: var(--space-3) 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.sideTab:hover {
+  color: var(--text-primary);
+}
+
+.sideTabActive {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* 选中下划线：2px，压住标签行的下边框 */
+.sideTabActive::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+}
+
+.sideTab:focus-visible,
+.sideTabActive:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* ── 面板：唯一可滚动区 ── */
+.sidePane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.sidePane[hidden] {
+  display: none;
+}
+
+/* 草稿箱：三行纯文本，不用卡片 */
+.sidePane .pane {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+
+.sidePane .paneTitle {
+  display: none;
+}
+
+.sidePane .draftBar {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sidePane .draftActions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.sidePane .sideMeta {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* 表单字段：标签小一号、间距收紧，避免每项都像一张卡片 */
+.sidePane .field {
+  gap: var(--space-1);
+}
+
+.sidePane .label {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+  color: var(--text-secondary);
+}
+
+.sidePane .hint {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+/* ── 寄出：固定底部，不随面板滚动 ── */
+.sideCard > .actions {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg-subtle);
+}
+
+.sideCard > .actions .primary {
+  width: 100%;
+}
+
+/* 正文列：吃掉剩余宽度 */
+.freeColumn {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ═══ 排版栏：简约收紧 ═══
+ *
+ * 三处化简：
+ *   1) 字号 / 字距的数值移到 legend 右侧，删掉独立读数行（省两行高度）；
+ *   2) 字体样张行只在选择后显示（默认同字体时它没有信息量）；
+ *   3) 纸色方框收小，与框型 / 界栏按钮同高，一行排得下。
+ */
+.fieldValue {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sidePane .fontField legend {
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+}
+
+.sidePane .fontField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* 字体样张：一行小字，不占独立区块 */
+.sidePane .fontPreview {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.sidePane .fontSelect {
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+/* 滑块：去掉两端刻度文字，只留轨道与游标 */
+.sidePane .sizeSliderMark {
+  display: none;
+}
+
+.sidePane .sizeSlider {
+  padding: 0;
+}
+
+/* 纸色：方框 22×28，与下方按钮同高，一行 7 个 */
+.sidePane .paperGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.sidePane .paperOption,
+.sidePane .paperOptionActive {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.sidePane .paperSwatch {
+  width: 100%;
+  height: 20px;
+  min-width: 0;
+}
+
+.sidePane .fontLabel {
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* 框型 / 界栏 / 版式：一排小按钮 */
+.sidePane .sizeOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.sidePane .sizeOption,
+.sidePane .sizeOptionActive {
+  flex: 0 0 auto;
+  min-width: 44px;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-size-xs);
+}

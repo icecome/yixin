@@ -1,0 +1,18 @@
+/*
+ * 窗口层：铺满桌面舞台、不吃点击、自身不滚。
+ *
+ * 关键三条（少一条都会破坏桌面化地基）：
+ * 1) pointer-events: none —— 桌面空白处的右键菜单、单击取消选择仍然可用；
+ * 2) overflow: hidden —— 窗口不能把桌面撑出滚动条（一屏即一页）；
+ * 3) position: absolute; inset: 0 —— 不受桌面图标网格的 flex 布局影响。
+ */
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-window, 2);
+  overflow: hidden;
+  /* 不吃点击；每个 .window 自己恢复 pointer-events: auto */
+  pointer-events: none;
+  /* 窗口尖角不能被桌面圆角裁掉 */
+  isolation: isolate;
+}

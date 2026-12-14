@@ -28,6 +28,8 @@ import {
   FRAME_GAP,
   FRAME_INNER,
   FRAME_WIDTH,
+  fitFreeSheet,
+  MAX_GAP_RATIO,
   GUTTER_MAX,
   GUTTER_MIN,
   GUTTER_RATIO,
@@ -333,7 +335,13 @@ describe('fitSheet 等分网格', () => {
         expect(sheet.inkHeight).toBeCloseTo(Ah, 9);
         expect(sheet.inkWidth).toBeCloseTo(Aw, 9);
         expect(sheet.edgePad).toBe(0);
-        expect(sheet.textSpan).toBeCloseTo(Aw, 9);
+        // textSpan = 书写轴真实内容宽（Edge 实测口径，2026-12-14 修正）：
+        // (N−1)×step + advance + 2×letterSpacing，比版心跨度小约一个字距。
+        expect(sheet.textSpan).toBeCloseTo(
+          (sheet.perLine - 1) * sheet.charStep + advance + 2 * sheet.letterSpacing,
+          6,
+        );
+        expect(sheet.textSpan).toBeLessThanOrEqual(Aw + 1e-6);
         // 字距 clamp ≥ 0：高 advance 字体目标字数下 charStep 可能小于 advance
         expect(sheet.letterSpacing).toBeCloseTo(Math.max(0, sheet.charStep - advance), 9);
         expect(sheet.letterSpacing).toBeGreaterThanOrEqual(0);
@@ -350,10 +358,14 @@ describe('fitSheet 等分网格', () => {
         expect(sheet.lines).toBe(cols);
         expect(sheet.inkWidth).toBeCloseTo(cols * sheet.pitch, 9);
         expect(sheet.inkWidth).toBeCloseTo(Aw, 9);
-        // .editor 占满版心 Ah；textSpan 与版心跨度同值（edgePad 恒为 0）
+        // .editor 占满版心 Ah；textSpan 是书写轴真实内容宽，不超过版心跨度
         expect(sheet.inkHeight).toBeCloseTo(Ah, 9);
         expect(sheet.edgePad).toBe(0);
-        expect(sheet.textSpan).toBeCloseTo(Ah, 9);
+        expect(sheet.textSpan).toBeCloseTo(
+          (sheet.perLine - 1) * sheet.charStep + size + 2 * sheet.letterSpacing,
+          6,
+        );
+        expect(sheet.textSpan).toBeLessThanOrEqual(Ah + 1e-6);
         expect(sheet.cellLead + sheet.perLine * sheet.charStep).toBeCloseTo(Ah - SAFE_SLACK / 2, 6);
         // 字格边长不小于实测字宽（此处 advance = size）：文字步进与光标定位同源
         expect(sheet.charStep).toBeGreaterThanOrEqual(size);
@@ -365,22 +377,23 @@ describe('fitSheet 等分网格', () => {
     }
   });
 
-  it('正文区：.editor 占满版心，textSpan 与版心跨度同值', () => {
+  it('正文区：.editor 占满版心，textSpan 为书写轴真实内容宽', () => {
     for (const size of SIZES) {
       const h = fitSheet(600, size, 'horizontal');
       // .editor 尺寸 = 版心跨度（框内缘之间），不再被 edgePad 二次扣减
       expect(h.inkWidth).toBeCloseTo(h.width - 2 * (h.gutter + h.frameBand), 9);
       expect(h.inkHeight).toBeCloseTo(h.lines * h.pitch, 9);
-      expect(h.cellLead + h.perLine * h.charStep).toBeCloseTo(h.textSpan - SAFE_SLACK / 2, 6);
+      // 内容宽口径：(N−1)×step + advance + 2×letterSpacing（末字后无字距）
+      expect(h.textSpan).toBeCloseTo((h.perLine - 1) * h.charStep + size + 2 * h.letterSpacing, 6);
       expect(h.edgePad).toBe(0);
-      expect(h.textSpan).toBeCloseTo(h.inkWidth, 9);
+      expect(h.textSpan).toBeLessThanOrEqual(h.inkWidth + 1e-6);
 
       const v = fitSheet(600, size, 'vertical', size, 10);
       expect(v.inkHeight).toBeCloseTo(v.height - 2 * (v.gutter + v.frameBand), 9);
       expect(v.inkWidth).toBeCloseTo(v.lines * v.pitch, 9);
-      expect(v.cellLead + v.perLine * v.charStep).toBeCloseTo(v.textSpan - SAFE_SLACK / 2, 6);
+      expect(v.textSpan).toBeCloseTo((v.perLine - 1) * v.charStep + size + 2 * v.letterSpacing, 6);
       expect(v.edgePad).toBe(0);
-      expect(v.textSpan).toBeCloseTo(v.inkHeight, 9);
+      expect(v.textSpan).toBeLessThanOrEqual(v.inkHeight + 1e-6);
     }
   });
 
@@ -500,7 +513,10 @@ describe('fitSheet 正方形字格', () => {
       for (const layout of LAYOUTS) {
         for (const size of SIZES) {
           const sheet = fitSheet(target, size, layout, size, layout === 'vertical' ? 10 : 8, 'single');
-          const span = sheet.textSpan;
+          // 版心跨度：横排取 inkWidth、竖排取 inkHeight。
+          // 不用 textSpan —— 它自 2026-12-14 起表示「书写轴真实内容宽」
+          // （Edge 实测口径），比版心跨度小约一个字距。
+          const span = layout === 'vertical' ? sheet.inkHeight : sheet.inkWidth;
           const left = sheet.cellLead;
           // 视觉右间隙 = 末字字形结束 → 版心边界（不含末字的尾随字距）
           const right = span - left - (sheet.perLine - 1) * sheet.charStep - size;
@@ -606,10 +622,12 @@ describe('fitSheet 正方形字格', () => {
         for (const size of SIZES) {
           for (const advance of [size, Math.round(size * 1.31)]) {
             const sheet = fitSheet(target, size, layout, advance);
-            const axisSpan = sheet.textSpan;
+            // 版心跨度（横排 inkWidth / 竖排 inkHeight），不是 textSpan：
+            // textSpan 已改为「书写轴真实内容宽」，语义不同不可混用。
+            const span = layout === 'vertical' ? sheet.inkHeight : sheet.inkWidth;
             // 内容总宽 = cellLead + N×step = 跨度 − SAFE_SLACK，恰好放下 N 字且留 2px 余量
-            expect(axisSpan - sheet.cellLead).toBeGreaterThanOrEqual(sheet.perLine * sheet.charStep);
-            expect(axisSpan - sheet.cellLead - sheet.perLine * sheet.charStep).toBeCloseTo(SAFE_SLACK / 2, 6);
+            expect(span - sheet.cellLead).toBeGreaterThanOrEqual(sheet.perLine * sheet.charStep);
+            expect(span - sheet.cellLead - sheet.perLine * sheet.charStep).toBeCloseTo(SAFE_SLACK / 2, 6);
           }
         }
       }
@@ -697,5 +715,100 @@ describe('纸张预设：纸色 × 框型 × 界栏', () => {
 
   it('未知 id 回落到默认纸张', () => {
     expect(getPaper('nope').id).toBe(DEFAULT_PAPER_ID);
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════════════
+ * 自由稿格：写作视图（窗口化）用，不再有纸张、不再有分页。
+ * ══════════════════════════════════════════════════════════════════════ */
+describe('fitFreeSheet 自由稿格', () => {
+  it('不含纸张：四边留白、框带、内衬恒为 0', () => {
+    for (const layout of LAYOUTS) {
+      const sheet = fitFreeSheet(800, 19, layout, 19);
+      expect(sheet.gutter).toBe(0);
+      expect(sheet.frameBand).toBe(0);
+      expect(sheet.contentPadding).toBe(0);
+      expect(sheet.frameInsetTop).toBe(0);
+      expect(sheet.frameInsetBottom).toBe(0);
+      expect(sheet.frameInsetLeft).toBe(0);
+      expect(sheet.frameInsetRight).toBe(0);
+      expect(sheet.edgePad).toBe(0);
+      expect(sheet.contentOffset).toBe(0);
+    }
+  });
+
+  it('宽度变大时每行字数单调不减（窗口拉宽只多排字，不重排既有行）', () => {
+    for (const layout of LAYOUTS) {
+      for (const size of SIZES) {
+        let previous = 0;
+        for (const span of [320, 480, 640, 800, 1000, 1280, 1600]) {
+          const sheet = fitFreeSheet(span, size, layout, size);
+          expect(sheet.perLine).toBeGreaterThanOrEqual(previous);
+          previous = sheet.perLine;
+        }
+      }
+    }
+  });
+
+  it('同样是「宽度 → 字数」的函数：宽度相同则字数相同，与高度无关', () => {
+    // 稿格没有高度输入；调用签名里也没有。这一条锁定「不再由纸高推行数」。
+    const a = fitFreeSheet(824, 19, 'horizontal', 19);
+    const b = fitFreeSheet(824, 19, 'horizontal', 19);
+    expect(b).toEqual(a);
+    expect(a.perLine).toBeGreaterThan(0);
+  });
+
+  it('字距补偿与首字偏移与 fitSheet 同式：charStep ≥ advance，内容不溢出', () => {
+    for (const layout of LAYOUTS) {
+      for (const size of SIZES) {
+        for (const advance of [size, Math.round(size * 1.31)]) {
+          for (const span of [400, 640, 900, 1280]) {
+            const sheet = fitFreeSheet(span, size, layout, advance);
+            expect(sheet.charStep).toBeGreaterThanOrEqual(advance);
+            // 首末留白严格对称：右余量 = 跨度 − 内容宽，内容宽 = (N−1)×step + advance + 2×lead。
+            // 不能用 cellLead + N×step 估内容宽：最后那个字后面没有 letter-spacing。
+            const content = (sheet.perLine - 1) * sheet.charStep + advance + 2 * sheet.letterSpacing;
+            const head = span / 2 - content / 2;
+            const tail = span - head - content;
+            expect(Math.abs(tail - head)).toBeLessThanOrEqual(1e-6);
+            expect(content).toBeLessThanOrEqual(span);
+            // 书写轴有效跨度 = (N−1)×step + advance + 2×lead，不超过可用跨度
+            expect(sheet.textSpan).toBeLessThanOrEqual(span + 1e-6);
+          }
+        }
+      }
+    }
+  });
+
+  it('字距调大时每行字数不增、字格步进变大', () => {
+    const tight = fitFreeSheet(900, 19, 'horizontal', 19, 8, MIN_GAP_RATIO);
+    const loose = fitFreeSheet(900, 19, 'horizontal', 19, 8, MAX_GAP_RATIO);
+    expect(loose.perLine).toBeLessThanOrEqual(tight.perLine);
+    expect(loose.charStep).toBeGreaterThan(tight.charStep);
+    expect(loose.letterSpacing).toBeGreaterThan(tight.letterSpacing);
+  });
+
+  it('横排忽略列数；竖排按列数给出 inkWidth，列宽不小于实测字宽', () => {
+    const h8 = fitFreeSheet(800, 19, 'horizontal', 19, 8);
+    const h10 = fitFreeSheet(800, 19, 'horizontal', 19, 10);
+    expect(h10).toEqual({ ...h8, cols: 10 });
+
+    const v8 = fitFreeSheet(700, 19, 'vertical', 19, 8);
+    const v10 = fitFreeSheet(700, 19, 'vertical', 19, 10);
+    expect(v8.inkWidth).toBe(8 * v8.pitch);
+    expect(v10.inkWidth).toBe(10 * v10.pitch);
+    expect(v8.pitch).toBeGreaterThanOrEqual(19);
+    // 竖排的书写轴是高度：每列字数 × 步进 + 首末留白，不能超出跨度
+    expect(v8.textSpan).toBeLessThanOrEqual(700 + 1e-6);
+    expect(v8.inkHeight).toBe(700);
+  });
+
+  it('极端跨度不产生 0 字：至少排得下一个字', () => {
+    for (const span of [0, 1, 8, 16, 40]) {
+      const sheet = fitFreeSheet(span, 19, 'horizontal', 19);
+      expect(sheet.perLine).toBeGreaterThanOrEqual(1);
+      expect(Number.isFinite(sheet.charStep)).toBe(true);
+      expect(Number.isFinite(sheet.cellLead)).toBe(true);
+    }
   });
 });

@@ -62,7 +62,7 @@
   left: var(--desktop-rail-inset, 16px);
   top: var(--desktop-rail-inset, 16px);
   bottom: var(--desktop-rail-inset, 16px);
-  z-index: var(--z-dock, 2);
+  z-index: var(--z-dock, 3);
   width: var(--desktop-rail-width, 76px);
   display: flex;
   flex-direction: column;
@@ -177,4 +177,58 @@
         var(--space-6)
     );
   }
+}
+
+/* ── 系统栏里的「已打开窗口」──
+ * 与顶部系统入口分开成一组：窗口会随打开数量增减，需要自己的排布与滚动兜底。
+ * 竖栏高度有限，窗口多于可见高度时允许内部滚动（这是竖栏唯一可滚的区域）。
+ */
+.railWindows {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-soft);
+  max-height: 40vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  width: 100%;
+}
+
+/* 运行中：图标下方一个小圆点，与 macOS / 飞牛的运行标识同义 */
+.railWindows [data-open-window] {
+  position: relative;
+}
+
+.railWindows [data-open-window]::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+}
+
+.railWindows [data-active='true'] {
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--text-primary);
+}
+
+.railWindows [data-active='true']::after {
+  background: var(--accent);
+}
+
+/* 最小化的窗口：点再亮一些，但圆点改成空心，表示「不在桌面上」 */
+.railWindows [data-minimized='true'] {
+  opacity: 0.62;
+}
+
+.railWindows [data-minimized='true']::after {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--text-secondary);
 }

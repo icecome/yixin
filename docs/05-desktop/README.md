@@ -61,6 +61,29 @@ T01–T11 全部完成（2026-12-14）。验收判据见 [`08-PRD-桌面化改�
 | 数据层：面板项、图标、布局 | 已完成 | `packages/shared-types/src/panel.ts`、`apps/api/src/modules/panel/` |
 | 迁移基线 | 已完成 | `apps/api/prisma/migrations/0001_baseline/`、`0002_panel/` |
 | 路由级按应用分包 | 已完成 | `apps/web/src/routes.tsx`（首屏 gzip 107.95 kB） |
+| 窗口化：桌面常驻 + 应用窗口层 | 已完成（2026-12-14） | `components/DesktopShell/WindowLayer.tsx`、`AppWindow.tsx`、`features/desktop/window-store.ts` |
+| 写信窗口：无纸稿格 + 标题栏切换 | 已完成（2026-12-14） | `pages/compose/ComposePage.tsx`、`components/LetterComposer/`、`lib/paper-preset.ts` 的 `fitFreeSheet` |
+
+### 5.1 窗口化（T12–T15）与「第一版不做自由窗口」的关系
+
+[`04-交互规范.md`](04-交互规范.md) §1 的「第一版不做自由窗口」已被用户需求覆盖：应用不再整页跳转，改为在桌面上打开窗口。落地口径：
+
+- 已做：多窗口并存、拖动、八向缩放、最小化、最大化/还原、z-order 按点击置顶、路由驱动（URL 仍是唯一真源）。
+- 未做：分屏、标签页、虚拟桌面、窗口几何持久化（刷新后回到默认居中尺寸）。
+
+### 5.2 写作视图的形态变更
+
+写作视图不再是「一张纸」，改为**无纸稿格**：格纹铺满窗口、行数不限、无翻页器、滚动由窗口内容区承担。纸张样式（框线、纸色、分页、落款、寄往地址）全部留在「预览」。几何内核为 `fitFreeSheet`（只由可用跨度推每行字数）。
+
+顺带修正既有偏差：`Sheet.textSpan` 原等于版心跨度，比真实内容宽多出约一个字距（Edge 实测 19px / N=17：内容 439.17、版心 448、旧值 454.83）。现统一为 `(N−1)×charStep + advance + 2×letterSpacing`。
+
+### 5.3 窗口化后失效的旧判据
+
+| 判据 | 原因 | 新口径 |
+|---|---|---|
+| P0-05 唯一滚动点 | 每个窗口各有一个滚动容器 | 桌面层 0 个；每个打开窗口恰好 1 个 `.window.body` |
+| P0-06 滚动不传导 | 翻页器已不在写作视图 | 在窗口内容区滚到底后 `documentElement.scrollTop === 0` |
+| P0-07 写信页容器化 | 写作视图改为稿格 | 不再依赖 `window.scrollY`；稿格由 `freeSpan` 驱动 |
 
 **已知偏离**（均记录在 `08-PRD-桌面化改造.md` §5.1）：
 

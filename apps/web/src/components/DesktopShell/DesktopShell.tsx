@@ -24,10 +24,12 @@
  * 写操作全部走 `panel-api` 的 mutation：它们已带乐观更新与失败回滚，
  * 本组件只决定「调哪个」与「调完提示什么」，不在本地维护第二份列表。
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { normalizePanelUrl, type UpdatePanelItemRequest } from '@chisu/shared-types';
+
+import { RouteFallback } from '../RouteFallback/RouteFallback';
 
 import { readErrorMessage } from '../../lib/http';
 import { useDeletePanelItem, useReorderPanelItems, useUpdatePanelItem } from '../../features/desktop/panel-api';
@@ -40,6 +42,10 @@ import { ContextMenu, type ContextMenuTarget } from './ContextMenu';
 import { DesktopGrid } from './DesktopGrid';
 import { DesktopStatus } from './DesktopStatus';
 import { LaunchMenu } from './LaunchMenu';
+import { useWindowStore } from '../../features/desktop/window-store';
+import { activeAppForPath, windowForPath } from '../../features/desktop/window-route';
+import { WindowLayer } from './WindowLayer';
+import { WindowRouteOutlet } from './WindowRouteOutlet';
 import styles from './DesktopShell.module.css';
 
 /** 三条操作提示的文案逐字固定（PRD P1-08），不在这里改写措辞。 */
@@ -65,6 +71,9 @@ interface EditingTarget {
 export function DesktopShell() {
   const navigate = useNavigate();
   const items = useDesktopItems();
+
+  const windowMap = useWindowStore((state) => state.windows);
+  const activeWindowId = useWindowStore((state) => state.activeId);
 
   const menuOpen = useDesktopStore((state) => state.menuOpen);
   const setLastLaunch = useDesktopStore((state) => state.setLastLaunch);
@@ -96,6 +105,21 @@ export function DesktopShell() {
     (item: DesktopItem): void => {
       setLastLaunch(item.id);
       if (item.builtin) {
+        /*
+         * 内置应用：先把用户意图落到窗口上，再考虑路由。
+         *
+         * 为什么不能只 navigate：窗口最小化后 URL 仍是该应用（例如 /compose），
+         * 再次 navigate 到同一路径不会触发路由变化，窗口永远不会回来 ——
+         * 这正是「最小化之后就消失了」的成因。
+         * 因此窗口已存在时只做「取消最小化 + 置顶」，路由只负责首次打开；
+         * 判断依据是窗口是否已存在，而不是当前 URL 落在哪个应用上。
+         */
+        const route = windowForPath(item.target);
+        if (route !== null && useWindowStore.getState().windows[route.id] !== undefined) {
+          useWindowStore.getState().minimize(route.id, false);
+          useWindowStore.getState().activate(route.id);
+          return;
+        }
         navigate(item.target);
         return;
       }
@@ -350,6 +374,35 @@ export function DesktopShell() {
           </button>
         </div>
 
+        {/*
+          已打开的窗口列在系统栏中段：最小化后窗口从桌面消失，
+          这里是把它找回来的固定入口，同时也是「运行中」的可视标识。
+          不走 navigate：窗口已存在时只需恢复 + 置顶，
+          否则会被路由重放成一次空白重开。
+        */}
+        <div className={styles.railWindows} aria-label="已打开的应用">
+          {Object.values(windowMap).map((win) => (
+            <button
+              key={win.id}
+              type="button"
+              className={styles.railButton}
+              data-open-window={win.id}
+              data-minimized={win.minimized ? 'true' : 'false'}
+              data-active={win.id === activeWindowId ? 'true' : 'false'}
+              onClick={() => {
+                useWindowStore.getState().minimize(win.id, false);
+                useWindowStore.getState().activate(win.id);
+              }}
+              aria-label={`切换到「${win.title}」`}
+              title={win.title}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="M4 6h16v12H4z M4 6l8 6 8-6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          ))}
+        </div>
+
         <span className={styles.railFoot}>
           {dock === undefined ? null : (
             <button
@@ -385,6 +438,20 @@ export function DesktopShell() {
       </div>
 
       <DesktopStatus authenticated={items.authenticated} />
+
+      {/*
+        窗口层：应用内容在这里渲染，桌面壳不卸载。
+        `children` 按窗口 id 给出内容——窗口 id 与路由族一一对应
+        （见 features/desktop/window-route.ts），因此同一窗口内切换路由
+        （查信 → 详情、写信 → 已寄出）只是替换内容，不新建窗口。
+      */}
+      <WindowLayer>
+        {(windowId) => (
+          <Suspense fallback={<RouteFallback />}>
+            <WindowRouteOutlet windowId={windowId} />
+          </Suspense>
+        )}
+      </WindowLayer>
 
       <LaunchMenu
         open={menuOpen}

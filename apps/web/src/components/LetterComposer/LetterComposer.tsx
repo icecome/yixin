@@ -25,6 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { countChars } from '../../lib/format';
 import {
   DEFAULT_PAPER_ID,
+  fitFreeSheet,
   fitSheet,
   FRAME_GAP,
   FRAME_INNER,
@@ -41,6 +42,7 @@ import { DEFAULT_COLUMN_COUNT } from '../../features/letter-font/use-column-coun
 import { DEFAULT_GAP_RATIO } from '../../lib/paper-preset';
 import { TOOLS, ToolGlyph } from './tools';
 import { GridEditor } from './GridEditor';
+import { visualRows } from './doc';
 import { useGridAdapter } from './useGridAdapter';
 import type { EditorChangePayload, LetterComposerProps } from './types';
 import styles from './LetterComposer.module.css';
@@ -60,6 +62,11 @@ export function LetterComposer({
   paperId,
   size,
   onSizeChange,
+  freeform = false,
+  freeSpan,
+  scrollContainer,
+  onGridChange,
+  compact = false,
 }: LetterComposerProps) {
   const paper = getPaper(paperId ?? DEFAULT_PAPER_ID);
   const bodyPx = letterSize;
@@ -75,7 +82,11 @@ export function LetterComposer({
   // 若把「已算好的宽度」当 maxWidth 传进来，高度会被宽度反推，
   // 行数就不再整除，每页累积几像素，翻到后面文字与界栏线错位。
   // 列数只在竖排生效：重新按 cols 推一次，宽高仍由同一个高度派生。
-  const sheet: Sheet = fitSheet(
+  //
+  // 稿格模式（窗口化写作视图）走另一条内核：只由可用跨度推每行字数，
+  // 没有纸高、没有行数上限、没有分页。两种模式共用同一个 Sheet 结构，
+  // 下游（GridEditor / 光标几何）因此零分支。
+  const paperSheet: Sheet = fitSheet(
     size?.height ?? measured.sheet.height,
     bodyPx,
     letterLayout,
@@ -84,6 +95,19 @@ export function LetterComposer({
     paper.frame,
     letterGap,
   );
+  const freeSheet: Sheet = useMemo(
+    () =>
+      fitFreeSheet(
+        freeSpan ?? 0,
+        bodyPx,
+        letterLayout,
+        charAdvance,
+        columnCount,
+        letterGap,
+      ),
+    [freeSpan, bodyPx, letterLayout, charAdvance, columnCount, letterGap],
+  );
+  const sheet: Sheet = freeform ? freeSheet : paperSheet;
   const slotRef = measured.slotRef;
 
   const [charCount, setCharCount] = useState(0);
@@ -103,7 +127,16 @@ export function LetterComposer({
     perLine: sheet.perLine,
   });
 
-  const scrollRef = useRef<HTMLDivElement | null>(null);
+  /*
+   * 滚动容器。
+   *
+   * 纸张模式：内部 .scroller 自持，翻页器按行距整数倍写 scrollTop。
+   * 稿格模式：外部传入（写作窗口的 .canvas），本组件不再接管分页，
+   *   只在上层测出「总行数 / 当前可见行」供状态条显示。
+   * 两者用同一个 ref 变量，GridEditor 靠 ownScroll 区分是否挂载。
+   */
+  const innerScrollRef = useRef<HTMLElement | null>(null);
+  const scrollRef = freeform ? (scrollContainer ?? innerScrollRef) : innerScrollRef;
 
   /** 纸面与界栏参数以 CSS 变量下发。 */
   const sheetStyle: React.CSSProperties = {
@@ -168,6 +201,18 @@ export function LetterComposer({
   /** 翻页步长（= 编辑区可见行数 × 行距），按行对齐，不会滚出半行。 */
   const pageStepRef = useRef(0);
 
+  /**
+   * 全部视觉行数（写完的 + 未写的）。
+   *
+   * 稿格模式用它做状态条「第 N 行」与滚动位置恢复；纸张模式只用它判断
+   * 「是否还有下一页」，所以两种模式共用一处计算，避免两份口径漂移。
+   * `visualRows` 已把空段落、块边界都算成行，与 GridEditor 渲染同源。
+   */
+  const visualLineCount = useMemo(
+    () => visualRows(doc, Math.max(1, sheet.perLine)).length,
+    [doc, sheet.perLine],
+  );
+
   /** 重算总页数与当前页。竖排走水平轴，横排走垂直轴。 */
   const recalcPages = useCallback(() => {
     const node = scrollRef.current;
@@ -185,7 +230,33 @@ export function LetterComposer({
     setPageCount(total);
     const position = Math.abs(vertical ? node.scrollLeft : node.scrollTop);
     setPageIndex(Math.min(Math.round(position / pageStepRef.current), total - 1));
-  }, [letterLayout, sheet.pitch]);
+  }, [letterLayout, sheet.pitch, scrollRef]);
+
+  /**
+   * 稿格模式的滚动位置报告：只看「滚了多远」，不分页。
+   *
+   * 为什么不复用 recalcPages：稿格的滚动物理量由内容高度决定，
+   * 而内容高度又是行数 × pitch（行数 = 用户写了多少）。拿它做除数
+   * 会得到「页数随字数增加」的假页数 —— 写作时根本没有页。
+   * 这里只算出「顶部可见的是第几行」，交给状态条显示。
+   */
+  const [firstVisibleLine, setFirstVisibleLine] = useState(0);
+  const reportScroll = useCallback(() => {
+    const node = scrollRef.current;
+    if (node === null) return;
+    const vertical = letterLayout === 'vertical';
+    const position = Math.abs(vertical ? node.scrollLeft : node.scrollTop);
+    const line = Math.floor(position / Math.max(1, sheet.pitch));
+    setFirstVisibleLine((prev) => (prev === line ? prev : line));
+  }, [letterLayout, sheet.pitch, scrollRef]);
+
+  const handleScroll = useCallback(() => {
+    if (freeform) {
+      reportScroll();
+      return;
+    }
+    recalcPages();
+  }, [freeform, reportScroll, recalcPages]);
 
   /** 翻到指定页：竖排用负的 scrollLeft（vertical-rl 的溢出在左侧）。 */
   const goToPage = useCallback(
@@ -202,7 +273,7 @@ export function LetterComposer({
       }
       setPageIndex(clamped);
     },
-    [pageCount, letterLayout, sheet.pitch],
+    [pageCount, letterLayout, sheet.pitch, scrollRef],
   );
 
   /** 初次挂载时写入初始内容（回信引用 / 草稿恢复）。 */
@@ -216,13 +287,43 @@ export function LetterComposer({
   /** 把纸面尺寸回传给父级，供预览视图复用。 */
   useEffect(() => {
     if (onSizeChange === undefined) return;
+    // 稿格模式没有「纸」，不能把稿格跨度当纸面尺寸传给预览：
+    // 预览会据此画出一张 900×48 的畸形纸。预览改为自己量，见 LetterPaper。
+    if (freeform) return;
     onSizeChange({ width: sheet.width, height: sheet.height });
-  }, [onSizeChange, sheet.width, sheet.height]);
+  }, [onSizeChange, sheet.width, sheet.height, freeform]);
+
+  /**
+   * 稿格模式：把真实格距 / 字格步进 / 首字偏移回传给父级。
+   *
+   * 父级用它们画格纹背景（CSS 变量），本组件用它们排版与定位光标；
+   * 量一次、传一次、两边共用同一组数，格纹与文字才不会逐格累积漂移。
+   */
+  const gridCallback = onGridChange;
+  useEffect(() => {
+    if (!freeform || gridCallback === undefined) return;
+    gridCallback({ pitch: sheet.pitch, charStep: sheet.charStep, cellLead: sheet.cellLead });
+  }, [freeform, gridCallback, sheet.pitch, sheet.charStep, sheet.cellLead]);
 
   /** 初次挂载、版式 / 纸张 / 字号变化、以及内容长度变化后重算页数。 */
   useEffect(() => {
+    if (freeform) {
+      reportScroll();
+      return;
+    }
     recalcPages();
-  }, [recalcPages, letterLayout, paperId, letterSize, sheet.width, sheet.height, sheet.pitch, doc.text]);
+  }, [
+    recalcPages,
+    reportScroll,
+    freeform,
+    letterLayout,
+    paperId,
+    letterSize,
+    sheet.width,
+    sheet.height,
+    sheet.pitch,
+    doc.text,
+  ]);
 
   /** 工具栏按下态由当前选区直接派生，不依赖浏览器的 selectionchange。 */
   const pressed = useMemo(() => {
@@ -242,7 +343,12 @@ export function LetterComposer({
   const vertical = letterLayout === 'vertical';
 
   return (
-    <section className={styles.shell} style={sheetStyle} aria-label="正文编辑器">
+    <section
+      className={styles.shell}
+      style={sheetStyle}
+      aria-label="正文编辑器"
+      data-compact={compact ? 'true' : 'false'}
+    >
       {/* 工具栏改为纸张左侧的纵向导轨：横排在纸张顶部会吃掉 44px 高度，
           而纸张高度由「槽位可用高度」决定，工具栏每高一像素，纸就矮一像素。
           竖排导轨不占高度，纸张能拿到完整的垂直空间。
@@ -253,6 +359,30 @@ export function LetterComposer({
           形成「纸大 → 上限大 → 纸更大」的自我放大循环。
           工具栏用绝对定位、stage 用 padding-left 预留同宽，
           这样 slot 的真实宽度已经是扣掉工具栏后的值。 */}
+      {/*
+        紧凑模式（稿格）：工具栏改为纸面上方的一行。
+        纸张模式的纵向导轨靠绝对定位 + 50px 预留实现，稿格没有纸边可贴，
+        留着会既吃宽度又与实测链打架；但工具本身不能少 —— 整条撤掉等于
+        把加粗/列表/撤销从界面拿掉。因此同一份 TOOLS 在这里重画一次。
+      */}
+      {compact ? (
+        <div className={styles.strip} role="toolbar" aria-label="正文编辑工具栏">
+          {tools.map((tool) => (
+            <button
+              key={tool.id}
+              type="button"
+              className={styles.toolButton}
+              aria-label={tool.label}
+              aria-pressed={tool.toggle === true ? pressed[tool.id] === true : undefined}
+              title={tool.label}
+              disabled={disabled}
+              onClick={() => adapter.run(tool.id)}
+            >
+              <ToolGlyph glyph={tool.glyph} />
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className={styles.stage}>
         <div className={styles.slot} ref={slotRef}>
           <div className={styles.stack}>
@@ -311,7 +441,8 @@ export function LetterComposer({
                   describedBy={bodyError !== undefined ? 'body-error' : undefined}
                   textareaRef={textareaRef}
                   scrollRef={scrollRef}
-                  onScroll={recalcPages}
+                  onScroll={handleScroll}
+                  ownScroll={!freeform}
                   onCaret={focusAt}
                   onRange={setSelection}
                 />
@@ -319,28 +450,31 @@ export function LetterComposer({
             </div>
 
             {/* 翻页器常驻：按页数条件渲染会让它出现/消失，纸高随之跳变，
-                纸张宽度也跟着缩水。只有一页时禁用两个按钮即可。 */}
-            <nav className={styles.pager} aria-label="编辑区翻页">
-              <button
-                type="button"
-                className={styles.pagerButton}
-                disabled={pageIndex === 0 || pageCount <= 1}
-                onClick={() => goToPage(pageIndex - 1)}
-              >
-                上一页
-              </button>
-              <span className={styles.pagerInfo} aria-live="polite">
-                第 {pageIndex + 1} 页 / 共 {pageCount} 页
-              </span>
-              <button
-                type="button"
-                className={styles.pagerButton}
-                disabled={pageCount <= 1 || pageIndex >= pageCount - 1}
-                onClick={() => goToPage(pageIndex + 1)}
-              >
-                下一页
-              </button>
-            </nav>
+                纸张宽度也跟着缩水。只有一页时禁用两个按钮即可。
+                稿格模式没有页，整个翻页器不渲染 —— 位置改由状态条按行显示。 */}
+            {freeform ? null : (
+              <nav className={styles.pager} aria-label="编辑区翻页">
+                <button
+                  type="button"
+                  className={styles.pagerButton}
+                  disabled={pageIndex === 0 || pageCount <= 1}
+                  onClick={() => goToPage(pageIndex - 1)}
+                >
+                  上一页
+                </button>
+                <span className={styles.pagerInfo} aria-live="polite">
+                  第 {pageIndex + 1} 页 / 共 {pageCount} 页
+                </span>
+                <button
+                  type="button"
+                  className={styles.pagerButton}
+                  disabled={pageCount <= 1 || pageIndex >= pageCount - 1}
+                  onClick={() => goToPage(pageIndex + 1)}
+                >
+                  下一页
+                </button>
+              </nav>
+            )}
           </div>
         </div>
       </div>
@@ -351,9 +485,16 @@ export function LetterComposer({
         </p>
       ) : null}
 
-      {/* 字数与网格：只给屏幕阅读器与测试用，界面上的字数在侧栏 */}
+      {/*
+        字数与网格：只给屏幕阅读器与测试用，界面上的字数在侧栏。
+        稿格模式的「行」是全部视觉行（写完的 + 未写的），不是一页的行数；
+        纸张模式的 sheet.lines 是一页的行数。两种模式对应不同语义，
+        因此按模式分别输出，避免读屏把「1 行」念成一页只有一行。
+      */}
       <span className="visually-hidden" data-char-count>
-        {charCount} 字 · {sheet.lines} {vertical ? '列' : '行'} × {sheet.perLine} 字
+        {freeform
+          ? `${charCount} 字 · 共 ${visualLineCount} ${vertical ? '列' : '行'} · 每${vertical ? '列' : '行'} ${sheet.perLine} 字 · 顶部第 ${firstVisibleLine + 1} ${vertical ? '列' : '行'}`
+          : `${charCount} 字 · ${sheet.lines} ${vertical ? '列' : '行'} × ${sheet.perLine} 字`}
       </span>
     </section>
   );

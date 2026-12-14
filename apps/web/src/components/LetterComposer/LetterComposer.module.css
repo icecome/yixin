@@ -463,3 +463,82 @@
   font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
 }
+
+/* ═══ 紧凑模式（窗口化稿格）：工具栏移出纸面 ═══
+ *
+ * 纸张模式下工具栏是纸左侧的纵向导轨（绝对定位 + .stage 的 padding-left 预留）。
+ * 稿格没有纸、且要占满窗口宽度，导轨会：① 多吃掉 50px 宽；② 让 slot 的实测
+ * 宽度与容器不一致（实测容器 739、导轨区 700）。因此紧凑模式整条撤掉导轨
+ * 与预留，工具栏由上层编辑栏承载（窗口化改造的第 3 步）。
+ */
+.shell[data-compact='true'] .stage {
+  padding-left: 0;
+}
+
+.shell[data-compact='true'] .toolbar {
+  display: none;
+}
+
+.shell[data-compact='true'] {
+  /* 稿格模式下由外部容器控制滚动与留白，外壳不再有自己的尺寸约束 */
+  min-height: 0;
+}
+
+/* ═══ 紧凑模式：光标方框不放大 ═══
+ *
+ * 光标边长默认按 cell 放大（caretSideOf），纸张的字格是正方形大字格，
+ * 大一点是为了「框住一整格」。稿格里 cell 也是正方，但正文行高只有 36px、
+ * 字格 26px，按整格画会让空文档时的光标看上去像一个选区。
+ * 收紧到 0.9 个字号：仍明显可见，又不抢正文。
+ */
+.shell[data-compact='true'] :global([class*='caret']) {
+  /* 只约束尺寸上限，位置仍由 GridEditor 计算，不改变对齐 */
+  max-width: 22px;
+  max-height: 22px;
+}
+
+/* ═══ 紧凑模式的横向工具栏 ═══
+ * 与纸张模式的纵向导轨同一批按钮、同一份 TOOLS 注册表，
+ * 只换排列方向与容器：横向一行放在稿格上方，不占整页宽度。
+ */
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  padding: var(--space-1) var(--space-2);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  width: fit-content;
+}
+
+.strip .toolButton::after {
+  /* 横向排列时命中区不需要再向四周扩出一整格，否则相邻按钮会重叠抢点击 */
+  inset: calc((var(--touch-target) - var(--control-height-sm)) / -4);
+}
+
+/* ═══ 紧凑模式：撤掉纸张的框线与界栏 ═══
+ *
+ * .paper 的 ::before / ::after 是信笺的外粗框、内细框与界栏背景。
+ * 稿格模式下容器高度只等于内容高度（首行 36px），这些伪元素仍会照矩形绘制：
+ *   ::before → 一圈 4px 朱砂外粗框，看起来像「整行被红框圈住」
+ *   ::after  → 一条只覆盖首行的界栏
+ * 界栏已由 .freeCanvas 的格纹承担，框线属于预览，因此整组关闭。
+ */
+.shell[data-compact='true'] .paper {
+  padding: 0;
+  box-shadow: none;
+  background: none;
+}
+
+.shell[data-compact='true'] .paper::before,
+.shell[data-compact='true'] .paper::after {
+  display: none;
+}
+
+.shell[data-compact='true'] .editor {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}

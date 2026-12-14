@@ -65,8 +65,29 @@ export interface GridEditorProps {
   placeholder: string;
   describedBy?: string;
   textareaRef: MutableRefObject<HTMLTextAreaElement | null>;
+  /**
+   * 滚动容器引用。
+   *
+   * ═══ 两种模式（窗口化写作视图引入）═══
+   * 1) 纸张模式（默认）：`scrollRef` 由本组件内部创建并挂到 `.scroller` 上，
+   *    滚动发生在纸面内部，翻页器按行距整数倍控制 scrollTop。
+   * 2) 稿格模式（`ownScroll=false`）：调用方传入一个**已经在 DOM 上的**滚动
+   *    容器（写作窗口的 `.canvas`），`.scroller` 只作为布局盒、不再滚动。
+   *
+   * 为什么必须允许外部容器：窗口化后写作视图是一条不限长的连续文流，
+   * 滚动应由窗口内容区承担（它同时要撑出滚动条、接纳格纹背景）。
+   * 若仍锚在 `.scroller` 上，就会出现「外层滚一次、内层再滚一次」的双层滚动，
+   * 而光标代入视口的计算也只认内层 —— 打字时光标会滚出可见区。
+   */
+  scrollRef: MutableRefObject<HTMLElement | null>;
+  /**
+   * 是否由本组件自行承担滚动（纸张模式）。
+   *
+   * false 时 `.scroller` 改为 `overflow: visible`、不再挂 `ref`，
+   * 由调用方的容器滚动；`onScroll` 也改由调用方在外层监听。
+   */
+  ownScroll?: boolean;
   /** 滚动容器（供分页测量） */
-  scrollRef: MutableRefObject<HTMLDivElement | null>;
   onScroll: () => void;
   /** 把光标落到某个绝对偏移并聚焦输入框 */
   onCaret: (pos: number) => void;
@@ -538,6 +559,7 @@ export function GridEditor(props: GridEditorProps) {
     describedBy,
     textareaRef,
     scrollRef,
+    ownScroll = true,
     onScroll,
     onCaret,
     onRange,
@@ -720,34 +742,83 @@ export function GridEditor(props: GridEditorProps) {
     dragAnchorRef.current = null;
   }, []);
 
-  // 选区或文档变化后把滚动位置带到光标处，避免打完字光标跑到视口外
+  // 选区或文档变化后把滚动位置带到光标处，避免打完字光标跑到视口外。
+  //
+  // 两种坐标系必须分开算：
+  //   纸张模式：.scroller 与 .grid 原点重合，行号 × pitch 就是 scrollTop；
+  //   稿格模式：外部容器 .canvas 有内边距（整页留白），.grid 在容器里偏移
+  //             了 pad-top / pad-left，必须扣掉这段偏移，否则每次都会把
+  //             光标顶到「第 1 行 + 内边距」之上，表现为不停往上跳。
+  // 同时用容器自身的 getBoundingClientRect 与 .grid 的实测位置换算，
+  // 不依赖任何写死的 padding 值（窗口化后内边距会随断点变化）。
   useEffect(() => {
     const node = scrollRef.current;
     if (node === null) return;
-    if (vertical) {
-      const left = -caret.row * pitch;
-      const right = left - pitch;
+
+    /*
+     * 书写轴方向上的「行号 × pitch」换算到容器坐标：
+     * 横排用 vertical 轴（top）与 scrollTop，竖排用水平轴与 scrollLeft。
+     */
+    const verticalAxis = vertical;
+    const pitchAt = pitch > 0 ? pitch : 1;
+
+    if (!ownScroll) {
+      const grid = rootRef.current;
+      if (grid === null) return;
+      const containerRect = node.getBoundingClientRect();
+      const gridRect = grid.getBoundingClientRect();
+      if (verticalAxis) {
+        // 竖排：书写轴自上而下，列自右向左；用 grid 的顶部对齐容器顶部
+        const topInView = gridRect.top - containerRect.top;
+        const top = topInView + caret.row * pitchAt;
+        const bottom = top + pitchAt;
+        if (top < 0 || bottom > node.clientHeight) {
+          node.scrollTop += top - Math.max(0, (node.clientHeight - pitchAt) / 2);
+        }
+        return;
+      }
+      const topInView = gridRect.top - containerRect.top;
+      const top = topInView + caret.row * pitchAt;
+      const bottom = top + pitchAt;
+      if (top < 0 || bottom > node.clientHeight) {
+        node.scrollTop += top - Math.max(0, (node.clientHeight - pitchAt) / 2);
+      }
+      return;
+    }
+
+    if (verticalAxis) {
+      const left = -caret.row * pitchAt;
+      const right = left - pitchAt;
       if (left > node.scrollLeft + 1 || right < node.scrollLeft - node.clientWidth) {
         node.scrollLeft = left;
       }
       return;
     }
-    const top = caret.row * pitch;
-    const bottom = top + pitch;
+    const top = caret.row * pitchAt;
+    const bottom = top + pitchAt;
     if (top < node.scrollTop || bottom > node.scrollTop + node.clientHeight) {
       node.scrollTop = top;
     }
-  }, [caret.row, pitch, scrollRef, vertical]);
+  }, [caret.row, pitch, scrollRef, vertical, ownScroll]);
 
   const showPlaceholder = doc.text.length === 0;
 
   return (
     <div className={styles.frame}>
       <div
-        ref={scrollRef}
+        // 稿格模式不挂 ref、不接管滚动：滚动权在调用方的 .canvas 上。
+        // 挂上去会让「光标带入视口」读写内层这个永不滚动的盒子，滚不动。
+        ref={
+          ownScroll
+            ? // 内层 .scroller 就是 div，与外部容器（HTMLElement）共用这条 ref；
+              // 只为满足 React 的 Ref<HTMLDivElement> 泛型做一次显式窄化。
+              (scrollRef as MutableRefObject<HTMLDivElement | null>)
+            : undefined
+        }
         className={styles.scroller}
         data-layout={vertical ? 'vertical' : 'horizontal'}
-        onScroll={onScroll}
+        data-own-scroll={ownScroll ? 'true' : 'false'}
+        onScroll={ownScroll ? onScroll : undefined}
       >
         <div
           ref={rootRef}

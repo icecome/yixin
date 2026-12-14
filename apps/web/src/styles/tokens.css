@@ -189,12 +189,17 @@
    */
   --z-wallpaper: 0;
   --z-desktop: 1;
-  --z-dock: 2;
-  --z-scrim: 3;
-  --z-menu: 4;
-  --z-dialog: 5;
-  --z-context: 6;
-  --z-toast: 7;
+  --z-dock: 3;
+  /* 竖栏（Dock）始终在窗口之上：它是最小化窗口唯一的固定归位入口，
+   * 被窗口盖住时用户就找不回窗口了（实测整条竖栏被窗口遮住）。
+   * 层序：桌面 < 窗口 < 竖栏 < 遮罩 < 菜单 < 弹层。 */
+  /* 窗口层压在桌面图标之上、Dock 之下：Dock 是系统级入口，永远可点 */
+  --z-window: 2;
+  --z-scrim: 4;
+  --z-menu: 5;
+  --z-dialog: 6;
+  --z-context: 7;
+  --z-toast: 8;
 
   /* ═══ 玻璃材质（假玻璃）═══
    * 渐变填充 + 上缘高光 + 下缘暗影，零 backdrop-filter、零 blur。
@@ -217,6 +222,18 @@
   --desktop-icon-gap-y: 88px;
   --desktop-rail-width: 76px;
   --desktop-rail-inset: 16px;
+
+  /* ═══ 写作视图（稿格模式）═══
+   * 稿格不是纸：没有纸色、框线与固定宽高比，只有格纹与墨。
+   * 背景取实色，保证文字对比度可计算（docs/05-desktop/00 裁决 4）；
+   * 格纹线色独立于纸色令牌，因为纸色是属于预览的语义。
+   */
+  --write-canvas: var(--bg-surface);
+  --write-ink: #24211d;
+  --write-rule: color-mix(in srgb, #9a9186 46%, transparent);
+  --write-rule-strong: color-mix(in srgb, #9a9186 62%, transparent);
+  --write-pad-inline: 48px;
+  --write-pad-block: 32px;
 }
 
 /* ── 信件正文字体切换 ──
@@ -323,4 +340,11 @@ html[data-theme='dark'] {
   --glass-rim: rgba(255, 255, 255, 0.16);
   --glass-edge: rgba(0, 0, 0, 0.42);
   --glass-top: rgba(255, 255, 255, 0.12);
+
+  /* 写作视图：暗色稿格。背景压深；格纹提到 16% 才看得见，
+   * 但不再往上加——再高就抢字。墨色取暖白，与信纸墨色同族。 */
+  --write-canvas: #1c1b1a;
+  --write-ink: #e8e4dd;
+  --write-rule: color-mix(in srgb, #e8e4dd 16%, transparent);
+  --write-rule-strong: color-mix(in srgb, #e8e4dd 26%, transparent);
 }

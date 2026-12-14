@@ -108,6 +108,46 @@ export interface LetterComposerProps {
   /** 纸张颜色预设 id；不传用默认（朱砂笺） */
   paperId?: string;
   /**
+   * 是否使用「自由稿格」模式（窗口化写作视图）。
+   *
+   * true 时不再有纸张：几何改由 {@link freeSpan} 与 {@link fitFreeSheet}
+   * 按可用跨度反推每行字数，行数不限，滚动交给 {@link scrollContainer}。
+   * 纸张的一切（框线、纸色、分页、落款）都不参与 —— 它们属于预览。
+   * 默认 false，保持纸张模式，既有调用方与测试零改动。
+   */
+  freeform?: boolean;
+  /**
+   * 稿格模式的可用跨度（px）：横排 = 可用宽度，竖排 = 可用高度。
+   *
+   * 只用于推导每行字数；排版完成后与 CSS 的实际宽度无关（不读 clientWidth）。
+   * 父级在窗口尺寸变化时重新传入即可，几何随之重算。
+   */
+  freeSpan?: number;
+  /**
+   * 稿格模式的滚动容器（必须已经在 DOM 上）。
+   *
+   * 光标带入视口需要它：`.grid` 在容器里有内边距偏移，
+   * 不能像纸张模式那样直接按行号 × pitch 写 scrollTop。
+   */
+  scrollContainer?: import('react').RefObject<HTMLElement | null>;
+  /**
+   * 稿格模式：把实际生效的格距与字格步进报给父级（px）。
+   *
+   * 为什么需要回调：格纹是父级容器上的 CSS 背景，而真实步进由本组件
+   * 用「实测字宽 advance」算出来（浏览器字体度量为准，父级算不出）。
+   * 两边各算一遍必然漂移：实测父级按 1.35em 估算 26px，真实步进 25.83px，
+   * 竖线每格偏 0.17px、几十格后肉眼可见。因此改为单向回传真值。
+   */
+  onGridChange?: (grid: { pitch: number; charStep: number; cellLead: number }) => void;
+  /**
+   * 紧凑模式（窗口化稿格）：撤掉纸左侧的纵向工具栏与它预留的 50px，
+   * 并把光标方框收紧。工具栏改由页面编辑栏承载。
+   *
+   * 为什么要显式开关而不是靠 freeform 推导：纸张模式也可能想收窄，
+   * 两个维度（有没有纸 / 是否紧凑）在窗口化方案里是独立的。
+   */
+  compact?: boolean;
+  /**
    * 纸面尺寸（可选）。
    *
    * 不传时组件自己量槽位高度推导；传了则以传入值为准。

@@ -158,3 +158,54 @@ describe('LetterComposer', () => {
     });
   });
 });
+
+/**
+ * 稿格模式（窗口化写作视图）：没有纸、没有分页，滚动交给外部容器。
+ *
+ * 这些用例只锁定「结构分支与数据口径」，格纹与像素对齐由浏览器手测覆盖
+ * （jsdom 不做布局，`clientHeight` 恒为 0，量到的都是兜底值）。
+ */
+describe('LetterComposer · 稿格模式', () => {
+  it('不渲染翻页器：写作视图没有页的概念', () => {
+    renderComposer({ freeform: true, freeSpan: 900 });
+    expect(screen.queryByRole('navigation', { name: '编辑区翻页' })).toBeNull();
+    expect(screen.queryByText(/上一页/)).toBeNull();
+  });
+
+  it('纸张模式仍渲染翻页器（默认行为不变）', () => {
+    renderComposer();
+    expect(screen.getByRole('navigation', { name: '编辑区翻页' })).toBeDefined();
+  });
+
+  it('内层 .scroller 标记 data-own-scroll=false，滚动权交给外部容器', () => {
+    renderComposer({ freeform: true, freeSpan: 900 });
+    const scroller = document.querySelector('[data-own-scroll]');
+    expect(scroller?.getAttribute('data-own-scroll')).toBe('false');
+  });
+
+  it('纸张模式内层自持滚动', () => {
+    renderComposer();
+    const scroller = document.querySelector('[data-own-scroll]');
+    expect(scroller?.getAttribute('data-own-scroll')).toBe('true');
+  });
+
+  it('每行字数随跨度变大而不减；同一跨度结果稳定', () => {
+    const read = (): number => {
+      const node = document.querySelector('[data-char-count]');
+      const match = /每[行列] (\d+) 字/.exec(node?.textContent ?? '');
+      return Number(match?.[1] ?? 0);
+    };
+    const { unmount } = render(<LetterComposer onChange={vi.fn()} freeform freeSpan={640} />);
+    const narrow = read();
+    unmount();
+    render(<LetterComposer onChange={vi.fn()} freeform freeSpan={1200} />);
+    const wide = read();
+    expect(narrow).toBeGreaterThan(0);
+    expect(wide).toBeGreaterThan(narrow);
+  });
+
+  it('字数语义改为「共 N 行」而不是「一页几行」', () => {
+    renderComposer({ freeform: true, freeSpan: 900 });
+    expect(screen.getByText(/共 \d+ 行/)).toBeDefined();
+  });
+});

@@ -1,0 +1,253 @@
+/*
+ * 应用窗口样式（对齐飞牛桌面：圆角、标题栏、三键、柔和投影）。
+ *
+ * 约束来源：
+ * - 03-视觉规范：假玻璃只用于工具层（标题栏），内容区用实色，保证对比度可算；
+ * - 零 backdrop-filter：窗口投影用 box-shadow，不做毛玻璃；
+ * - 02-布局地基：窗口内容区是滚动承载者，高度链必须 min-height: 0。
+ */
+
+.window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  /* 未激活窗口降低阴影与描边强度：桌面上多窗口并存时，靠这个区分谁在前 */
+  box-shadow:
+    0 1px 2px color-mix(in srgb, #000 6%, transparent),
+    0 8px 24px -12px color-mix(in srgb, #000 16%, transparent);
+  pointer-events: auto;
+  transition:
+    box-shadow var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.window[data-active='true'] {
+  border-color: color-mix(in srgb, var(--text-secondary) 30%, var(--border));
+  box-shadow:
+    0 1px 3px color-mix(in srgb, #000 10%, transparent),
+    0 18px 44px -18px color-mix(in srgb, #000 30%, transparent);
+}
+
+/* ── 标题栏：拖动抓取区 ──
+ * grab 光标只写在标题栏自身；按钮区恢复默认，否则按钮上出现「抓手」会误导。 */
+.titleBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+  height: 44px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-bottom: 1px solid var(--border-soft);
+  /* 假玻璃：渐变 + 上缘高光，零 backdrop-filter（03-视觉规范 §3） */
+  background: linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-subtle) 100%);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.titleBar:active {
+  cursor: grabbing;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--text-secondary);
+  flex: 0 0 auto;
+}
+
+.icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* 应用内动作（如写信的「写作 / 预览」切换）与三键之间的弹性区 */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+  cursor: default;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  cursor: default;
+}
+
+.actions + .controls {
+  margin-left: var(--space-2);
+}
+
+.control {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.control svg {
+  width: 16px;
+  height: 16px;
+}
+
+.control:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.control:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.controlClose:hover {
+  background: var(--state-error);
+  color: #fff;
+}
+
+/* ── 内容区：唯一滚动点 ── */
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── 八向缩放把手 ──
+ * 用绝对定位的窄条而不是给窗口加 padding：把手不能影响内容布局，
+ * 否则每个应用都要为「被把手挡住 6px」重新调内边距。 */
+.handle {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+
+.handle_n,
+.handle_s {
+  left: 10px;
+  right: 10px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.handle_n {
+  top: 0;
+}
+
+.handle_s {
+  bottom: 0;
+}
+
+.handle_e,
+.handle_w {
+  top: 10px;
+  bottom: 10px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.handle_e {
+  right: 0;
+}
+
+.handle_w {
+  left: 0;
+}
+
+.handle_ne,
+.handle_nw,
+.handle_se,
+.handle_sw {
+  width: 12px;
+  height: 12px;
+}
+
+.handle_ne {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+
+.handle_nw {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+
+.handle_se {
+  bottom: 0;
+  right: 0;
+  cursor: nwse-resize;
+}
+
+.handle_sw {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .window {
+    transition: none;
+  }
+}
+
+/* ── 窗口内容区的滚动策略 ──
+ *
+ * 应用页（`.page` 之类）普遍用 `flex: 1 1 auto` + 默认 `min-height: auto`
+ * 去吃满外层高度；装不下时由外层滚动（这是纸张模式的设计前提）。
+ * 窗口里外层是 `.body`，若它也 `overflow: hidden`，内容就会被向上挤出窗口、
+ * 压到标题栏外面（实测 .page 顶部落在标题栏上方 1px）。
+ *
+ * 因此窗口内容区改为「自己滚动」：`overflow: auto` 且作为唯一滚动点。
+ * 这同时满足「桌面不滚动、窗口内容滚动」的顶层约束。
+ */
+.body {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* 窗口内容区留白：页面根（.page）通常不带内边距，全屏时靠顶栏提供缓冲；
+ * 进入窗口后内容会贴住窗口左缘，「写一封信」标题被窗口圆角切掉。
+ * 这里给内容区统一留白，页面自身不需要感知自己是全屏还是窗口内。 */
+.body {
+  padding: var(--space-4) var(--space-5);
+}
+
+/* 稿格与信纸类页面自带内边距，再叠一层会让纸张左右被压缩；
+ * 用属性选择器精确排除，避免每个页面各写一份例外。 */
+.body[data-bare='true'] {
+  padding: 0;
+}

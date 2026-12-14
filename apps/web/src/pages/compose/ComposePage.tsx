@@ -21,7 +21,7 @@
  *
  * 字数不设上限：界面只展示已写字数，超长由后端分段存储。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AttachmentPicker, type PickedAttachment } from '../../components/AttachmentPicker/AttachmentPicker';
@@ -39,8 +39,13 @@ import { useCharAdvance } from '../../features/letter-font/use-char-advance';
 import {
   COLUMN_COUNT_OPTIONS,
   useColumnCount,
+  type ColumnCount,
 } from '../../features/letter-font/use-column-count';
-import { LETTER_LAYOUT_OPTIONS, useLetterLayout } from '../../features/letter-font/use-letter-layout';
+import {
+  LETTER_LAYOUT_OPTIONS,
+  useLetterLayout,
+  type LetterLayout,
+} from '../../features/letter-font/use-letter-layout';
 import {
   DEFAULT_PAPER_FRAME,
   DEFAULT_PAPER_PATTERN,
@@ -56,11 +61,11 @@ import {
   type PaperSize,
 } from '../../lib/paper-preset';
 import {
-  DEFAULT_LETTER_SIZE,
   LETTER_SIZE_MAX,
   LETTER_SIZE_MIN,
   LETTER_SIZE_STEP,
   useLetterSize,
+  type LetterSize,
 } from '../../features/letter-font/use-letter-size';
 import {
   gapPxOf,
@@ -71,6 +76,10 @@ import {
 } from '../../features/letter-font/use-letter-gap';
 import { useCreatePublicLetter, usePublicLetter } from '../../features/letters/public-api';
 import { useCurrentUser, useIsAuthenticated } from '../../features/session/use-session';
+import {
+  registerWindowAction,
+  useWindowActionHosted,
+} from '../../features/desktop/window-actions';
 import { readDraft, useDraft, useUnloadGuard } from './useDraft';
 import styles from './ComposePage.module.css';
 
@@ -111,7 +120,7 @@ export function ComposePage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [replyLoaded, setReplyLoaded] = useState(false);
   const [mode, setMode] = useState<'write' | 'preview'>('write');
-  const [sidePanel, setSidePanel] = useState<'info' | 'layout'>('info');
+  const [sidePanel, setSidePanel] = useState<'draft' | 'info' | 'layout'>('draft');
   // 纸张拆成三个正交维度：纸色 / 框型 / 界栏。
   // 旧版是一维预设表，6 色 × 2 框型 = 14 张卡，侧栏因此出现滚动条。
   const [paperTint, setPaperTint] = useState<string>(DEFAULT_PAPER_TINT);
@@ -122,16 +131,10 @@ export function ComposePage() {
   // 侧栏草稿块常驻：有残留时显示恢复入口，没有时只显示保存状态
   const [storedDraftAt, setStoredDraftAt] = useState<string | null>(null);
 
-  // 纸张尺寸：由写作视图量出后回传，预览沿用同一个对象，切换视图纸张不跳。
-  // 预览的工具栏更少，若各自按自身空间算，纸一定会变大。
-  const [paperSize, setPaperSize] = useState<PaperSize>(() =>
-    sizeOf(fitSheet(620, DEFAULT_LETTER_SIZE)),
-  );
-  const handleSizeChange = useCallback((next: PaperSize) => {
-    setPaperSize((prev) =>
-      prev.width === next.width && prev.height === next.height ? prev : next,
-    );
-  }, []);
+  // 纸张尺寸：稿格写作视图没有纸，预览自行量测（LetterComposer 在稿格模式
+  // 下不再回传 onSizeChange，否则会把稿格跨度当成纸面尺寸）。
+  // 这里保留一个确定性基线，仅供侧栏「几行 × 每行几字」估读。
+  const paperSize: PaperSize = useMemo(() => sizeOf(fitSheet(620, letterSize)), [letterSize]);
 
   // 竖排的单字步进不等于字号，必须与写作视图量同一份，否则侧栏行列数与实际纸面不一致
   const charAdvance = useCharAdvance(letterSize, letterLayout, 'var(--font-letter)');
@@ -284,31 +287,46 @@ export function ComposePage() {
   // 用户当下关心的是「有东西可以恢复」，不是这一秒有没有落盘。
   const savedHint = storedDraftAt !== null ? '有待恢复的草稿' : savedAt !== null ? '草稿已保存' : '尚未开始保存';
 
+  /**
+   * 「写作 / 预览」切换。
+   *
+   * 同一份节点渲染两处：窗口标题栏（经 window-actions 通道）与页头。
+   * 标题栏已承接时页头自动隐藏，否则会出现两份切换。
+   * 注册只在挂载期做一次：把注册依赖绑到 mode 或 hosted 上会让注册
+   * 改变 hosted、再触发重渲染重新注册，实测撞上 Maximum update depth。
+   */
+  const modeTabs = (
+    <div className={styles.tabs} role="tablist" aria-label="编辑模式">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === 'write'}
+        className={mode === 'write' ? styles.tabActive : styles.tab}
+        onClick={() => setMode('write')}
+      >
+        写作
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === 'preview'}
+        className={mode === 'preview' ? styles.tabActive : styles.tab}
+        onClick={() => setMode('preview')}
+      >
+        预览
+      </button>
+    </div>
+  );
+
+  useEffect(() => registerWindowAction({ windowId: 'compose', render: () => modeTabs }), []);
+  const tabsHosted = useWindowActionHosted('compose');
+
   return (
     <div className={styles.page}>
       <header className={styles.head}>
         <h1 className={styles.title}>{replyTo !== null ? '回一封信' : '写一封信'}</h1>
         <div className={styles.headActions}>
-          <div className={styles.tabs} role="tablist" aria-label="编辑模式">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'write'}
-              className={mode === 'write' ? styles.tabActive : styles.tab}
-              onClick={() => setMode('write')}
-            >
-              写作
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'preview'}
-              className={mode === 'preview' ? styles.tabActive : styles.tab}
-              onClick={() => setMode('preview')}
-            >
-              预览
-            </button>
-          </div>
+          {tabsHosted ? null : modeTabs}
           <span className={styles.roleNote}>
             {authenticated ? `${fromEmail} 发信` : provideContactEmail ? '匿名访客发信' : '完全匿名发信'}
           </span>
@@ -321,31 +339,54 @@ export function ComposePage() {
           卸载 LetterComposer 会销毁编辑器内核状态，切回时内容与撤销栈全丢。
           两个视图都是「切换」而不是「追加」，[hidden] 在 global.css 里强制 display:none。 */}
       <div className={styles.body} hidden={mode !== 'write'}>
-        <div className={styles.composerColumn}>
-          <LetterComposer
-            onChange={handleEditorChange}
-            initialHtml={initialHtml}
-            bodyError={errors.body}
-            disabled={createMutation.isPending}
-            letterSize={letterSize}
-            letterLayout={letterLayout}
-            columnCount={columnCount}
-            letterGap={letterGap}
-            paperId={paperId}
-            onSizeChange={handleSizeChange}
-          />
-        </div>
 
+        {/* 左侧栏在前、正文在后：参考 Typora 的「大纲 + 编辑区」结构。
+            左侧栏承担草稿箱 / 信件信息 / 排版，正文区只负责写字。
+            三块都用 <details> 折叠：写作长文时可以把非必要的块收起，
+            把横向空间全让给正文。 */}
+        {/* 左侧栏：三栏标签切换（对齐 Typora 的「文件 / 大纲」）。
+            顶部一排标签、选中项带下划线；下方只渲染当前一栏。
+            比折叠更适合窗口：同一时刻只占一个主题，不产生嵌套滚动。 */}
         <aside className={styles.side}>
           <form className={styles.sideCard} onSubmit={handleSubmit} noValidate>
-            {/* 草稿状态常驻：保存提醒与恢复入口并排，不随「信件信息 / 排版」切换 */}
-            <div className={styles.draftBar} role="status">
-              <span className={styles.draftState}>{savedHint}</span>
+            <div className={styles.sideTabs} role="tablist" aria-label="侧栏">
+              {([
+                { id: 'draft', label: '草稿箱' },
+                { id: 'info', label: '信件信息' },
+                { id: 'layout', label: '排版' },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  id={`side-tab-${tab.id}`}
+                  aria-selected={sidePanel === tab.id}
+                  aria-controls={`side-panel-${tab.id}`}
+                  className={sidePanel === tab.id ? styles.sideTabActive : styles.sideTab}
+                  onClick={() => setSidePanel(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div
+              className={styles.sidePane}
+              role="tabpanel"
+              id="side-panel-draft"
+              aria-labelledby="side-tab-draft"
+              hidden={sidePanel !== 'draft'}
+            >
+            <section className={styles.pane} aria-label="草稿箱">
+              <h3 className={styles.paneTitle}>草稿箱</h3>
+              <div className={styles.draftBar} role="status">
+                <span className={styles.draftState}>{savedHint}</span>
+              </div>
               {draftHint !== null ? (
-                <span className={styles.draftActions}>
+                <p className={styles.draftActions}>
                   <span className={styles.draftWhen}>{draftHint}</span>
                   <button type="button" className={styles.draftAction} onClick={restoreDraft}>
-                    恢复草稿
+                    恢复
                   </button>
                   <button
                     type="button"
@@ -354,40 +395,150 @@ export function ComposePage() {
                   >
                     丢弃
                   </button>
-                </span>
+                </p>
               ) : null}
+              <p className={styles.sideMeta}>
+                <span className={styles.sideMetaCount}>{countChars(text)} 字</span>
+                <span className={styles.sideMetaGrid}>
+                  {sheetGrid.lines} {letterLayout === 'vertical' ? '列' : '行'} · 每{letterLayout === 'vertical' ? '列' : '行'} {sheetGrid.perLine} 字
+                </span>
+              </p>
+            </section>
+
             </div>
 
-            {/* 字数与网格：写在侧栏而不是纸张下方，纸张下方只留翻页器 */}
-            <p className={styles.sideMeta}>
-              <span className={styles.sideMetaCount}>{countChars(text)} 字</span>
-              <span className={styles.sideMetaGrid}>
-                {sheetGrid.lines} {letterLayout === 'vertical' ? '列 × 每列' : '行 × 每行'} {sheetGrid.perLine} 字
-              </span>
-            </p>
+            <div
+              className={styles.sidePane}
+              role="tabpanel"
+              id="side-panel-info"
+              aria-labelledby="side-tab-info"
+              hidden={sidePanel !== 'info'}
+            >
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="letter-title">
+                  标题（选填）
+                </label>
+                <input
+                  id="letter-title"
+                  className={styles.input}
+                  value={title}
+                  maxLength={100}
+                  placeholder="给这封信起个名字（选填）"
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+                <p className={styles.hint}>仅用于信箱与回信识别，不会印在信纸上。</p>
+              </div>
 
-            <div className={styles.sideTabs} role="tablist" aria-label="侧栏设置">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={sidePanel === 'info'}
-                className={sidePanel === 'info' ? styles.sideTabActive : styles.sideTab}
-                onClick={() => setSidePanel('info')}
-              >
-                信件信息
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={sidePanel === 'layout'}
-                className={sidePanel === 'layout' ? styles.sideTabActive : styles.sideTab}
-                onClick={() => setSidePanel('layout')}
-              >
-                排版
-              </button>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="signature">
+                  落款
+                </label>
+                <input
+                  id="signature"
+                  className={styles.input}
+                  value={signature}
+                  maxLength={40}
+                  placeholder={authenticated ? '默认取账号昵称' : '留空则显示「匿名访客」'}
+                  onChange={(event) => setSignature(event.target.value)}
+                />
+              </div>
+
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="from-email">
+                  发件邮箱
+                </label>
+                <input id="from-email" className={styles.input} value={fromEmail} readOnly />
+                {authenticated ? (
+                  <>
+                    <label className={styles.switchRow}>
+                      <input
+                        type="checkbox"
+                        className={styles.switch}
+                        checked={showEmail}
+                        onChange={(event) => setShowEmail(event.target.checked)}
+                      />
+                      <span>在信中显示邮箱</span>
+                    </label>
+                    <p className={styles.hint}>
+                      关闭后收件人看到落款昵称。登录状态下寄出的信仍会记入你的往来。
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <label className={styles.switchRow}>
+                      <input
+                        type="checkbox"
+                        className={styles.switch}
+                        checked={provideContactEmail}
+                        onChange={(event) => setProvideContactEmail(event.target.checked)}
+                      />
+                      <span>提供联系邮箱</span>
+                    </label>
+                    <p className={styles.hint}>关闭后对方无法回复，你仍可用编号查信。</p>
+                  </>
+                )}
+              </div>
+
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="to-email">
+                  收件邮箱 <span aria-hidden="true">*</span>
+                </label>
+                <input
+                  id="to-email"
+                  className={styles.input}
+                  type="email"
+                  value={toEmail}
+                  placeholder="name@example.com"
+                  autoComplete="email"
+                  aria-invalid={errors.toEmail !== undefined}
+                  aria-describedby={errors.toEmail !== undefined ? 'to-email-error' : undefined}
+                  onChange={(event) => setToEmail(event.target.value)}
+                />
+                {errors.toEmail !== undefined ? (
+                  <p className={styles.error} id="to-email-error" role="alert">
+                    {errors.toEmail}
+                  </p>
+                ) : null}
+              </div>
+
+              {!authenticated && provideContactEmail ? (
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="contact-email">
+                    联系邮箱 <span aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id="contact-email"
+                    className={styles.input}
+                    type="email"
+                    value={contactEmail}
+                    placeholder="让对方知道回信地址"
+                    aria-invalid={errors.contactEmail !== undefined}
+                    aria-describedby={errors.contactEmail !== undefined ? 'contact-email-error' : undefined}
+                    onChange={(event) => setContactEmail(event.target.value)}
+                  />
+                  <p className={styles.hint}>不创建账号，无收信箱权限。</p>
+                  {errors.contactEmail !== undefined ? (
+                    <p className={styles.error} id="contact-email-error" role="alert">
+                      {errors.contactEmail}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <AttachmentPicker
+                value={attachments}
+                onChange={setAttachments}
+                disabled={createMutation.isPending}
+              />
             </div>
 
-            <div className={styles.sideBody} hidden={sidePanel !== 'layout'}>
+            <div
+              className={styles.sidePane}
+              role="tabpanel"
+              id="side-panel-layout"
+              aria-labelledby="side-tab-layout"
+              hidden={sidePanel !== 'layout'}
+            >
               {/* 字体改为下拉菜单：卡片式排不下 7 款（侧栏会出现滚动条），
                   且卡片只能给两个字做样张，毛笔字体看不出笔锋。
                   下拉项的样张用该字体自身渲染整句「见字如面」，
@@ -424,7 +575,10 @@ export function ComposePage() {
               </fieldset>
 
               <fieldset className={styles.fontField}>
-                <legend className={styles.label}>正文字号</legend>
+                <legend className={styles.label}>
+                  正文字号
+                  <span className={styles.fieldValue}>{letterSize} px</span>
+                </legend>
                 {/*
                  * 滑块而非三档：只限制最小 / 最大，中间任意整数可选。
                  * 几何内核的每条约束（charStep ≥ advance、内容总宽 ≤ 跨度 −
@@ -450,13 +604,13 @@ export function ComposePage() {
                     {LETTER_SIZE_MAX}
                   </span>
                 </div>
-                <p className={styles.sizeReadout}>
-                  <span className={styles.sizeValue}>{letterSize} px</span>
-                </p>
               </fieldset>
 
               <fieldset className={styles.fontField}>
-                <legend className={styles.label}>字距</legend>
+                <legend className={styles.label}>
+                  字距
+                  <span className={styles.fieldValue}>{gapPxOf(letterGap, letterSize)} px</span>
+                </legend>
                 {/*
                  * 字距是「字间空隙 / 字号」的比例，不是固定像素：换字号后
                  * 字距跟着等比缩放，观感不变。下限就是防重叠的物理下界
@@ -482,9 +636,6 @@ export function ComposePage() {
                     疏
                   </span>
                 </div>
-                <p className={styles.sizeReadout}>
-                  <span className={styles.sizeValue}>{gapPxOf(letterGap, letterSize)} px</span>
-                </p>
               </fieldset>
 
               {/* 纸张拆三维：纸色 × 框型 × 界栏。
@@ -619,141 +770,34 @@ export function ComposePage() {
               </fieldset>
             </div>
 
-            <div className={styles.sideBody} hidden={sidePanel !== 'info'}>
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="letter-title">
-                  标题（选填）
-                </label>
-                <input
-                  id="letter-title"
-                  className={styles.input}
-                  value={title}
-                  maxLength={100}
-                  placeholder="给这封信起个名字（选填）"
-                  onChange={(event) => setTitle(event.target.value)}
-                />
-                <p className={styles.hint}>仅用于信箱与回信识别，不会印在信纸上。</p>
-              </div>
-
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="signature">
-                  落款
-                </label>
-                <input
-                  id="signature"
-                  className={styles.input}
-                  value={signature}
-                  maxLength={40}
-                  placeholder={authenticated ? '默认取账号昵称' : '留空则显示「匿名访客」'}
-                  onChange={(event) => setSignature(event.target.value)}
-                />
-              </div>
-
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="from-email">
-                  发件邮箱
-                </label>
-                <input id="from-email" className={styles.input} value={fromEmail} readOnly />
-                {authenticated ? (
-                  <>
-                    <label className={styles.switchRow}>
-                      <input
-                        type="checkbox"
-                        className={styles.switch}
-                        checked={showEmail}
-                        onChange={(event) => setShowEmail(event.target.checked)}
-                      />
-                      <span>在信中显示邮箱</span>
-                    </label>
-                    <p className={styles.hint}>
-                      关闭后收件人看到落款昵称。登录状态下寄出的信仍会记入你的往来。
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <label className={styles.switchRow}>
-                      <input
-                        type="checkbox"
-                        className={styles.switch}
-                        checked={provideContactEmail}
-                        onChange={(event) => setProvideContactEmail(event.target.checked)}
-                      />
-                      <span>提供联系邮箱</span>
-                    </label>
-                    <p className={styles.hint}>关闭后对方无法回复，你仍可用编号查信。</p>
-                  </>
-                )}
-              </div>
-
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="to-email">
-                  收件邮箱 <span aria-hidden="true">*</span>
-                </label>
-                <input
-                  id="to-email"
-                  className={styles.input}
-                  type="email"
-                  value={toEmail}
-                  placeholder="name@example.com"
-                  autoComplete="email"
-                  aria-invalid={errors.toEmail !== undefined}
-                  aria-describedby={errors.toEmail !== undefined ? 'to-email-error' : undefined}
-                  onChange={(event) => setToEmail(event.target.value)}
-                />
-                {errors.toEmail !== undefined ? (
-                  <p className={styles.error} id="to-email-error" role="alert">
-                    {errors.toEmail}
-                  </p>
-                ) : null}
-              </div>
-
-              {!authenticated && provideContactEmail ? (
-                <div className={styles.field}>
-                  <label className={styles.label} htmlFor="contact-email">
-                    联系邮箱 <span aria-hidden="true">*</span>
-                  </label>
-                  <input
-                    id="contact-email"
-                    className={styles.input}
-                    type="email"
-                    value={contactEmail}
-                    placeholder="让对方知道回信地址"
-                    aria-invalid={errors.contactEmail !== undefined}
-                    aria-describedby={errors.contactEmail !== undefined ? 'contact-email-error' : undefined}
-                    onChange={(event) => setContactEmail(event.target.value)}
-                  />
-                  <p className={styles.hint}>不创建账号，无收信箱权限。</p>
-                  {errors.contactEmail !== undefined ? (
-                    <p className={styles.error} id="contact-email-error" role="alert">
-                      {errors.contactEmail}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-
-              <AttachmentPicker
-                value={attachments}
-                onChange={setAttachments}
-                disabled={createMutation.isPending}
-              />
-            </div>
-
             {submitError !== null ? (
               <p className={styles.error} role="alert">
                 {submitError}
               </p>
             ) : null}
 
-            {/* 寄出只在「信件信息」页出现：排版页只调样式，不放提交动作 */}
-            {sidePanel === 'info' ? (
-              <div className={styles.actions}>
-                <button type="submit" className={styles.primary} disabled={createMutation.isPending}>
-                  {createMutation.isPending ? '正在寄出…' : '寄出这封信'}
-                </button>
-              </div>
-            ) : null}
+            {/* 寄出固定在侧栏底部：三栏切换时任何一栏都能直接提交，
+                不再随当前栏显隐（旧版把它藏在「信件信息」里，切到别的栏就找不到）。 */}
+            <div className={styles.actions}>
+              <button type="submit" className={styles.primary} disabled={createMutation.isPending}>
+                {createMutation.isPending ? '正在寄出…' : '寄出这封信'}
+              </button>
+            </div>
           </form>
         </aside>
+        <div className={styles.freeColumn}>
+          <FreeformRoom
+            onChange={handleEditorChange}
+            initialHtml={initialHtml}
+            bodyError={errors.body}
+            disabled={createMutation.isPending}
+            letterSize={letterSize}
+            letterLayout={letterLayout}
+            columnCount={columnCount}
+            letterGap={letterGap}
+            paperId={paperId}
+          />
+        </div>
       </div>
 
       <div className={styles.previewBody} hidden={mode !== 'preview'}>
@@ -790,4 +834,125 @@ function formatDraftTime(iso: string): string {
   if (Number.isNaN(date.getTime())) return '上次';
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * 稿格写作区（窗口化写作视图）。
+ *
+ * 宽度用 ResizeObserver 实测后作为 `freeSpan` 传下去：`fitFreeSheet` 只接受
+ * 跨度作为输入，让它自己读 DOM 会形成「宽度 → 内容 → 宽度」的循环。
+ * 格纹步长不在这里估算，而是由 LetterComposer 回传真值（onGridChange）——
+ * 真实步进依赖实测字宽，页面侧算不出，两边各算一遍必然逐格漂移。
+ */
+const FALLBACK_SPAN = 900;
+
+interface FreeformRoomProps {
+  onChange: (payload: EditorChangePayload) => void;
+  initialHtml: string | undefined;
+  bodyError: string | undefined;
+  disabled: boolean;
+  letterSize: LetterSize;
+  letterLayout: LetterLayout;
+  columnCount: ColumnCount;
+  letterGap: number;
+  paperId: string;
+}
+
+function FreeformRoom({
+  onChange,
+  initialHtml,
+  bodyError,
+  disabled,
+  letterSize,
+  letterLayout,
+  columnCount,
+  letterGap,
+  paperId,
+}: FreeformRoomProps) {
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const [span, setSpan] = useState(FALLBACK_SPAN);
+  const [grid, setGrid] = useState<{ pitch: number; charStep: number; cellLead: number } | null>(null);
+
+  useEffect(() => {
+    const node = canvasRef.current;
+    if (node === null) return;
+
+    const read = (): void => {
+      const style = window.getComputedStyle(node);
+      // 竖排：书写轴是高度；横排：宽度。两种模式都只量书写轴。
+      const vertical = letterLayout === 'vertical';
+      const padStart = Number.parseFloat(vertical ? style.paddingTop : style.paddingLeft) || 0;
+      const padEnd = Number.parseFloat(vertical ? style.paddingBottom : style.paddingRight) || 0;
+      const raw = vertical ? node.clientHeight : node.clientWidth;
+      const next = Math.max(120, Math.round(raw - padStart - padEnd));
+      setSpan((prev) => (prev === next ? prev : next));
+    };
+
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(node);
+    window.addEventListener('resize', read);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', read);
+    };
+  }, [letterLayout]);
+
+  const handleGridChange = useCallback(
+    (next: { pitch: number; charStep: number; cellLead: number }) => {
+      setGrid((prev) =>
+        prev !== null &&
+        prev.pitch === next.pitch &&
+        prev.charStep === next.charStep &&
+        prev.cellLead === next.cellLead
+          ? prev
+          : next,
+      );
+    },
+    [],
+  );
+
+  return (
+    <div
+      ref={canvasRef}
+      className={styles.freeCanvas}
+      data-pattern={grid === null ? 'blank' : paperPatternOf(paperId)}
+      data-layout={letterLayout}
+      style={
+        grid === null
+          ? undefined
+          : ({
+              '--rule-pitch': `${grid.pitch}px`,
+              '--char-step': `${grid.charStep}px`,
+              '--cell-lead': `${grid.cellLead}px`,
+            } as React.CSSProperties)
+      }
+    >
+      <div className={styles.freePaper}>
+        <LetterComposer
+          onChange={onChange}
+          initialHtml={initialHtml}
+          bodyError={bodyError}
+          disabled={disabled}
+          letterSize={letterSize}
+          letterLayout={letterLayout}
+          columnCount={columnCount}
+          letterGap={letterGap}
+          paperId={paperId}
+          freeform
+          compact
+          freeSpan={span}
+          scrollContainer={canvasRef}
+          onGridChange={handleGridChange}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** 从纸面 id 取界栏图案（纸色与框型在稿格里不参与）。 */
+function paperPatternOf(paperId: string): string {
+  const parts = paperId.split('-');
+  const pattern = parts[parts.length - 1];
+  return pattern === 'grid' || pattern === 'dot' || pattern === 'blank' ? pattern : 'ruled';
 }

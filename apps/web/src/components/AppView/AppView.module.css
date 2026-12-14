@@ -32,4 +32,18 @@
    * 内容超出时会把容器顶高，滚动条就跑到外层而不是这里。 */
   min-height: 0;
   overflow: auto;
+  /*
+   * 也必须是 flex 列：页面用 `.page { flex: 1 }` 去「吃满应用容器剩余高度」，
+   * 而 flex 项的撑满只在父级本身是 flex 容器时成立。缺这一条时
+   * `.page` 高度退化为内容高度（实测 283px，容器有 743px），
+   * 写信页的稿格与纸张模式的一屏一页都拿不到可用高度。
+   */
+  display: flex;
+  flex-direction: column;
+}
+
+/* 页面根节点直接作为滚动内容的子项：宽度撑满、高度按需（由页面自己 flex:1 争高度） */
+.appViewBody > * {
+  flex: 1 0 auto;
+  min-width: 0;
 }
