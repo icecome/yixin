@@ -2,21 +2,19 @@
  * Bootstrap：全局 ValidationPipe / Filter / Interceptor、/api/v1 前缀、监听 PORT。
  */
 import 'reflect-metadata';
-import { config as loadDotenv } from 'dotenv';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { buildAppModule } from './app.module';
-import { loadEnv } from './core/config/env.schema';
+import { bootstrapEnv } from './core/config/load-env';
 import { DomainExceptionFilter } from './core/filters/domain-exception.filter';
 import { RequestIdInterceptor } from './core/interceptors/request-id.interceptor';
 import { PrismaService } from './core/prisma/prisma.service';
 
-// apps/api/.env 优先（本地实跑）
-loadDotenv();
-
 async function bootstrap(): Promise<void> {
-  const env = loadEnv(process.env);
+  // 先装载 .env 并回写 process.env：@prisma/client 直读 process.env.DATABASE_URL，
+  // 只构造 AppEnv 不回写会在首个查询时抛 Environment variable not found。
+  const env = bootstrapEnv();
   const app = await NestFactory.create<NestExpressApplication>(buildAppModule(), { bufferLogs: false });
 
   // 放宽请求体上限：信件正文不设业务上限（超长走分块存储），
@@ -65,6 +63,15 @@ function reportStartupFailure(error: unknown, port: number): void {
       `[chisu-api] EADDRINUSE: port ${port} is already in use. ` +
         'Kill the stale process (Windows: taskkill //F //PID <pid>) and restart, ' +
         'or set PORT to a free port.',
+    );
+  }
+  // Prisma 初始化失败的 code 恒为 UNKNOWN，靠文案识别；给出可直接照做的处置步骤
+  if (/Environment variable not found: DATABASE_URL/i.test(err?.message ?? '')) {
+    // eslint-disable-next-line no-console
+    console.error(
+      '[chisu-api] DATABASE_URL 未生效。请确认 apps/api/.env 存在且含 DATABASE_URL（' +
+        '可执行 pnpm setup:env 从 .env.example 生成）；Prisma CLI（db push / migrate / seed）' +
+        '只读取 apps/api/.env，仓库根的 .env 对它无效。',
     );
   }
   process.exitCode = 1;

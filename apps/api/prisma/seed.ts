@@ -2,7 +2,6 @@
  * 种子脚本：3 个用户 + 关系 + 1 封历史已送达信件（供 F-07 立即可测）。
  * 用法：pnpm db:reset
  */
-import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { ulid } from 'ulid';
 import bcrypt from 'bcryptjs';
@@ -15,6 +14,10 @@ import {
   LetterEventType,
   TERMS_VERSION,
 } from '@chisu/shared-types';
+import { bootstrapEnv } from '../src/core/config/load-env';
+
+// 与 api 启动同源：装载 .env 并回写 process.env，否则 Prisma 读不到 DATABASE_URL
+bootstrapEnv();
 
 const prisma = new PrismaClient();
 
