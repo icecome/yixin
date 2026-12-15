@@ -15,7 +15,8 @@
     "e2e:setup": "cross-env DATABASE_URL=file:./e2e.db pnpm --filter @chisu/api e2e:setup",
     "db:generate": "pnpm --filter @chisu/api prisma:generate",
     "db:migrate": "pnpm --filter @chisu/api prisma:migrate",
-    "db:reset": "pnpm --filter @chisu/api db:reset"
+    "db:reset": "pnpm --filter @chisu/api db:reset",
+    "setup:env": "node -e \"const fs=require('fs');const src='.env.example',dst='apps/api/.env';if(fs.existsSync(dst)){console.log('[setup:env] apps/api/.env 已存在，跳过');}else{fs.copyFileSync(src,dst);console.log('[setup:env] 已生成 apps/api/.env');}\""
   },
   "devDependencies": {
     "typescript": "^5.9.3",
