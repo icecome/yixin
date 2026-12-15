@@ -12,9 +12,14 @@
 
 ```bash
 pnpm install
+pnpm setup:env     # 首次运行：从 .env.example 生成 apps/api/.env（已存在则跳过）
 pnpm db:reset      # 重建 SQLite（apps/api/prisma/dev.db）并播种 3 个用户 + 1 封历史信
 pnpm dev           # 同时启动 API(3001) 与 Web(5173)，Web 的 /api 代理到 API
 ```
+
+`apps/api/.env` 是必需文件：`@prisma/client` 在 `new PrismaClient()` 时直接读 `process.env.DATABASE_URL`，
+Prisma CLI（`db push` / `migrate` / `seed`）也只读 `apps/api/.env` 与 `apps/api/prisma/.env`，不读仓库根。
+缺失时报 `Environment variable not found: DATABASE_URL`（`schema.prisma:8`）。
 
 打开 http://localhost:5173/login 。
 
@@ -59,7 +64,13 @@ docs/_deprecated          与桌面化冲突或已过时的文档归档
 
 ## 环境变量
 
-全部集中在 `apps/api/src/core/config/env.schema.ts`，见 `.env.example`。关键项：
+全部集中在 `apps/api/src/core/config/env.schema.ts`，见 `.env.example`。
+
+装载链路（`apps/api/src/core/config/load-env.ts`）：`bootstrapEnv()` 依次尝试 `apps/api/.env`、
+`<repo>/.env`（已存在的进程环境变量优先，不覆盖），再把最终值**回写** `process.env`，
+因此 Prisma、`NODE_ENV`、`PORT` 等直读 `process.env` 的模块与 `AppEnv` 同源。
+
+关键项：
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
