@@ -99,8 +99,8 @@ export const WINDOW_INSET_LEFT = 76 + 16 * 2 + 8;
 const CASCADE_STEP = 28;
 
 /** 无窗口时第一次打开的默认尺寸比例（相对舞台）。 */
-const DEFAULT_RATIO_W = 0.78;
-const DEFAULT_RATIO_H = 0.84;
+const DEFAULT_RATIO_W = 0.86;
+const DEFAULT_RATIO_H = 0.9;
 
 /**
  * 计算下一个窗口的默认几何。

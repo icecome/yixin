@@ -55,6 +55,24 @@
   cursor: grabbing;
 }
 
+/* 无标题栏的窗口（写信页）：不画底边线、不显示图标与标题，只保留可拖动的空白区与控制键 */
+.titleBarBare {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 0 auto;
+  height: 40px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  background: var(--bg-surface);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.titleBarBare:active {
+  cursor: grabbing;
+}
+
 .icon {
   display: grid;
   place-items: center;
@@ -81,25 +99,37 @@
   min-width: 0;
 }
 
+/* 左段动作：紧跟图标与标题，作用于左侧栏的控件放这里（不随右段内容漂移） */
+.leadingActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  cursor: default;
+}
+
+/* 标题与右段动作之间的弹性区：把两侧动作钉在各自一端，中间吃满剩余宽度 */
+.titleBarSpacer {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* 应用内动作（如写信的「写作 / 预览」切换）与三键之间的弹性区 */
 .actions {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  margin-left: auto;
   cursor: default;
+  flex: 0 0 auto;
 }
 
 .controls {
   display: flex;
   align-items: center;
   gap: 2px;
-  margin-left: auto;
-  cursor: default;
-}
-
-.actions + .controls {
   margin-left: var(--space-2);
+  cursor: default;
+  flex: 0 0 auto;
 }
 
 .control {

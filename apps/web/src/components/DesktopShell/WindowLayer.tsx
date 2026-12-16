@@ -82,7 +82,7 @@ export function WindowLayer({ actions, children }: WindowLayerProps) {
   const setTitle = useWindowStore((state) => state.setTitle);
   const close = useWindowStore((state) => state.close);
 
-  /** 路由 → 窗口：打开或激活（多窗口并存，不关闭其它窗口）。 */
+  /** 路由投影：打开 / 激活窗口，并记录哪些窗口内容区不套窗口级留白（整窗三栏的页面）。 */
   useEffect(() => {
     const route = windowForPath(pathname);
     if (route === null) return;
@@ -144,6 +144,15 @@ export function WindowLayer({ actions, children }: WindowLayerProps) {
     return map;
   }, [actionDescriptors]);
 
+  /** 左段槽位（紧跟图标与标题）：与右段分开，右段按钮变宽变窄不带动它漂移。 */
+  const leadingById = useMemo(() => {
+    const map: Record<string, () => React.ReactNode> = {};
+    for (const d of actionDescriptors) {
+      if (d.renderLeading !== undefined) map[d.windowId] = d.renderLeading;
+    }
+    return map;
+  }, [actionDescriptors]);
+
   const ordered = useMemo(() => visibleWindows(windows), [windows]);
 
   return (
@@ -156,6 +165,12 @@ export function WindowLayer({ actions, children }: WindowLayerProps) {
           viewport={viewport}
           iconPath={ICON_BY_ID[win.id]}
           actions={actions?.[win.id] ?? actionById[win.id]?.()}
+          leadingActions={leadingById[win.id]?.()}
+          /* 写信页：内容区自带标题带（中栏顶部「写信」+ 左栏卡片），窗口标题栏只留控制键 */
+          chrome={win.id === 'compose' ? 'bare' : 'standard'}
+          // 注册了标题栏动作的页面（写信页）已把内容铺到窗口边缘（三栏 / 侧栏通顶），
+          // 不再套 AppWindow 的统一留白；其余页面保持留白。
+          bare={leadingById[win.id] !== undefined || actionById[win.id] !== undefined}
         >
           {children?.(win.id)}
         </AppWindow>

@@ -20,6 +20,9 @@
 import { useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 
+/** 标题栏里的两个动作槽位：左段（紧跟图标与标题，作用于左栏）与右段（与三键相邻）。 */
+export type WindowActionSlot = 'leading' | 'trailing';
+
 /** 单个窗口的动作描述。 */
 export interface WindowActionDescriptor {
   /** 窗口 id（= 应用 key）。 */
@@ -32,6 +35,12 @@ export interface WindowActionDescriptor {
    * 形成无限更新（实测 Maximum update depth exceeded）。
    */
   render: () => ReactNode;
+  /**
+   * 左段槽位（可选）：紧跟应用图标与标题，用于「作用于左侧栏」的控件
+   * （如写信页的左栏折叠）。与右段分开，切换视图时右段按钮变长变短
+   * 不会带动左段位置漂移。
+   */
+  renderLeading?: () => ReactNode;
 }
 
 type Listener = () => void;
@@ -87,31 +96,30 @@ export function useWindowActions(): WindowActionDescriptor[] {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
+/**
+ * 通知窗口层重新渲染：descriptor.render 是惰性的，页面内部 state 变化时
+ * 注册表本身没变，订阅者不会收到通知；页面在 state 变化后调用本函数，
+ * 标题栏才能拿到 render() 的最新节点（如「写作 / 预览」高亮）。
+ */
+export function notifyWindowActions(): void {
+  // 以新的数组引用通知订阅者：useSyncExternalStore 才会重渲染窗口层
+  snapshot = Array.from(registry.values());
+  for (const listener of listeners) listener();
+}
+
 /** 测试用：清空通道（生产代码不调用）。 */
 export function resetWindowActions(): void {
   registry.clear();
   rebuild();
 }
 
-/**
- * 该窗口是否已有标题栏承接它的动作。
- *
- * 页面据此决定「页内那份切换要不要隐藏」：同一个动作渲染两处会让
- * 用户看到两个「写作 / 预览」，而只渲染一处就必须为「有窗口 / 无窗口」
- * 各写一套，口径必然分叉。
- */
-export function useWindowActionRegistered(windowId: string): boolean {
-  const actions = useWindowActions();
-  return actions.some((descriptor) => descriptor.windowId === windowId);
-}
 
 /**
  * 标题栏是否真的在渲染这一窗口的动作。
  *
- * 与 {@link useWindowActionHosted} 的区别：那个只回答「有没有注册」，
- * 而注册是模块级全局状态——页面被直接渲染（单测、旧全屏路由）时也会注册，
- * 于是页内那份会被误判成重复而隐藏，用户就看不到切换入口了。
- * 这里改成由窗口层在挂载期显式声明自己正在承接哪个窗口，页面只信这个信号。
+ * 必须由窗口层显式声明（claimWindowActionHost），不能看注册表：注册是页面
+ * 挂载期就发生的全局状态，页面被直接渲染（单测、旧全屏路由）时没有标题栏
+ * 承接，若据此隐藏页内那份，用户就看不到切换入口了。
  */
 const hostCount = new Map<string, number>();
 const hostListeners = new Set<Listener>();

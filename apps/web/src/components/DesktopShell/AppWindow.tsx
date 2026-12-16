@@ -35,8 +35,14 @@ export interface AppWindowProps {
   viewport: { width: number; height: number };
   /** 标题栏图标（内联 SVG path，24×24 视口）。 */
   iconPath?: string;
+  /** 标题栏左侧的动作（紧跟图标与标题）：作用于左侧栏的控件放这里，避免在右段里漂移。 */
+  leadingActions?: ReactNode;
   /** 标题栏右侧的应用内动作（例如写信的「预览」切换）。 */
   actions?: ReactNode;
+  /** 内容区不套窗口级留白：整窗三栏 / 信纸类页面自己把栏铺到窗口边缘。 */
+  bare?: boolean;
+  /** 标题栏形态：'standard' 图标 + 标题 + 底线；'bare' 仅保留窗口控制与动作（写信页：内容区自带标题带）。 */
+  chrome?: 'standard' | 'bare';
   children: ReactNode;
 }
 
@@ -59,7 +65,7 @@ function clampToViewport(
  *
  * @param props 见 {@link AppWindowProps}。
  */
-export function AppWindow({ window: win, active, viewport, iconPath, actions, children }: AppWindowProps) {
+export function AppWindow({ window: win, active, viewport, iconPath, leadingActions, actions, bare = false, chrome = 'standard', children }: AppWindowProps) {
   const activate = useWindowStore((state) => state.activate);
   const close = useWindowStore((state) => state.close);
   const minimize = useWindowStore((state) => state.minimize);
@@ -214,19 +220,23 @@ export function AppWindow({ window: win, active, viewport, iconPath, actions, ch
       onFocusCapture={handleFocusCapture}
     >
       <header
-        className={styles.titleBar}
+        className={chrome === 'bare' ? styles.titleBarBare : styles.titleBar}
         onPointerDown={(event) => begin('move', event)}
         // 双击标题栏 = 最大化 / 还原，桌面系统的通用手势
         onDoubleClick={() => toggleMaximize(win.id, viewport)}
       >
-        {iconPath !== undefined ? (
+        {chrome !== 'bare' && iconPath !== undefined ? (
           <span className={styles.icon} aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
               <path d={iconPath} strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </span>
         ) : null}
-        <h2 className={styles.title}>{win.title}</h2>
+        {chrome !== 'bare' ? <h2 className={styles.title}>{win.title}</h2> : null}
+        {leadingActions !== undefined ? (
+          <div className={styles.leadingActions}>{leadingActions}</div>
+        ) : null}
+        <div className={styles.titleBarSpacer} />
         {actions !== undefined ? <div className={styles.actions}>{actions}</div> : null}
         <div className={styles.controls}>
           <button
@@ -269,7 +279,7 @@ export function AppWindow({ window: win, active, viewport, iconPath, actions, ch
         </div>
       </header>
 
-      <div className={styles.body} data-windowized="true">
+      <div className={styles.body} data-windowized="true" data-bare={bare ? 'true' : undefined}>
         {children}
       </div>
 
