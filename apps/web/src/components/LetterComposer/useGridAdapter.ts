@@ -121,6 +121,8 @@ export interface GridAdapterResult {
   canUndo: boolean;
   /** 是否有可重做的步骤 */
   canRedo: boolean;
+  /** 撤销 / 重做栈深度 */
+  historyDepth: { undo: number; redo: number };
   /** 对外契约 */
   adapter: EditorAdapter;
   /** 设置选区（pos 为绝对偏移） */
@@ -435,6 +437,7 @@ export function useGridAdapter(options: GridAdapterOptions): GridAdapterResult {
     selection,
     canUndo: historyDepth.undo > 0,
     canRedo: historyDepth.redo > 0,
+    historyDepth,
     adapter,
     setSelection,
     focusAt,

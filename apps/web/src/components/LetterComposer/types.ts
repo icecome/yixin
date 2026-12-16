@@ -148,6 +148,25 @@ export interface LetterComposerProps {
    */
   compact?: boolean;
   /**
+   * 隐藏内置工具条：由页面标题栏的工具条接管（写作态不保留任何页内按钮）。
+   * 只有通过 {@link onAdapterReady} 拿到适配器后才有意义。
+   */
+  hideStrip?: boolean;
+  /**
+   * 编辑器适配器就绪回调（卸载时回调 null）。
+   * 页面级工具条用同一份适配器执行 TOOLS 命令，激活态由页面同源读取。
+   */
+  onAdapterReady?: (adapter: EditorAdapter | null) => void;
+  /**
+   * 强调色走页面主题（--notes-accent）：紧凑稿格下光标使用备忘录橙黄。
+   * 默认 false 保持旧行为；纸张模式不受影响。
+   */
+  accent?: boolean;
+  /** 当前字数变化回调（标题卡/状态条展示）。 */
+  onCharCount?: (count: number) => void;
+  /** 撤销 / 重做栈深度变化回调：页面标题栏据此禁用不可用的撤销 / 重做按钮。 */
+  onHistoryChange?: (depth: { undo: number; redo: number }) => void;
+  /**
    * 纸面尺寸（可选）。
    *
    * 不传时组件自己量槽位高度推导；传了则以传入值为准。

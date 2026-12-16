@@ -44,7 +44,7 @@ import { TOOLS, ToolGlyph } from './tools';
 import { GridEditor } from './GridEditor';
 import { visualRows } from './doc';
 import { useGridAdapter } from './useGridAdapter';
-import type { EditorChangePayload, LetterComposerProps } from './types';
+import type { EditorAdapter, EditorChangePayload, LetterComposerProps } from './types';
 import styles from './LetterComposer.module.css';
 
 /**
@@ -67,6 +67,11 @@ export function LetterComposer({
   scrollContainer,
   onGridChange,
   compact = false,
+  hideStrip = false,
+  onAdapterReady,
+  accent = false,
+  onCharCount,
+  onHistoryChange,
 }: LetterComposerProps) {
   const paper = getPaper(paperId ?? DEFAULT_PAPER_ID);
   const bodyPx = letterSize;
@@ -122,10 +127,20 @@ export function LetterComposer({
     [onChange],
   );
 
-  const { textareaRef, doc, selection, adapter, focusAt, setSelection } = useGridAdapter({
+  const { textareaRef, doc, selection, adapter, focusAt, setSelection, historyDepth } = useGridAdapter({
     onChange: handleChange,
     perLine: sheet.perLine,
   });
+
+  // 撤销 / 重做可用性：每次历史栈深浅变化上报给页面标题栏的工具条
+  useEffect(() => {
+    onHistoryChange?.(historyDepth);
+  }, [historyDepth, onHistoryChange]);
+
+  useEffect(() => {
+    if (onCharCount === undefined) return;
+    onCharCount(charCount);
+  }, [charCount, onCharCount]);
 
   /*
    * 滚动容器。
@@ -341,6 +356,35 @@ export function LetterComposer({
   );
 
   const vertical = letterLayout === 'vertical';
+  const adapterRef = useRef(adapter);
+  adapterRef.current = adapter;
+
+  /**
+   * 把适配器交给页面级工具条（hideStrip 时才需要）。
+   *
+   * 只在「工具身份」变化时上报一次：适配器随 run/isActive 的引用变化而重建，
+   * 但 setHTML / focus 不变，页面持有旧引用也能执行命令。
+   * 这里只转发 run / isActive / focus，getHTML 等仍读最新适配器。
+   */
+  const runRef = useRef(adapter.run);
+  const activeRef = useRef(adapter.isActive);
+  runRef.current = adapter.run;
+  activeRef.current = adapter.isActive;
+
+  const exposedAdapter = useMemo<EditorAdapter>(
+    () => ({
+      ...adapter,
+      run: (command) => runRef.current(command),
+      isActive: (command) => activeRef.current(command),
+    }),
+    [adapter],
+  );
+
+  useEffect(() => {
+    if (hideStrip !== true || onAdapterReady === undefined) return;
+    onAdapterReady(exposedAdapter);
+    return () => onAdapterReady(null);
+  }, [exposedAdapter, hideStrip, onAdapterReady]);
 
   return (
     <section
@@ -348,6 +392,8 @@ export function LetterComposer({
       style={sheetStyle}
       aria-label="正文编辑器"
       data-compact={compact ? 'true' : 'false'}
+      data-accent={accent ? 'true' : undefined}
+      data-notes-body={freeform ? 'true' : undefined}
     >
       {/* 工具栏改为纸张左侧的纵向导轨：横排在纸张顶部会吃掉 44px 高度，
           而纸张高度由「槽位可用高度」决定，工具栏每高一像素，纸就矮一像素。
@@ -365,24 +411,6 @@ export function LetterComposer({
         留着会既吃宽度又与实测链打架；但工具本身不能少 —— 整条撤掉等于
         把加粗/列表/撤销从界面拿掉。因此同一份 TOOLS 在这里重画一次。
       */}
-      {compact ? (
-        <div className={styles.strip} role="toolbar" aria-label="正文编辑工具栏">
-          {tools.map((tool) => (
-            <button
-              key={tool.id}
-              type="button"
-              className={styles.toolButton}
-              aria-label={tool.label}
-              aria-pressed={tool.toggle === true ? pressed[tool.id] === true : undefined}
-              title={tool.label}
-              disabled={disabled}
-              onClick={() => adapter.run(tool.id)}
-            >
-              <ToolGlyph glyph={tool.glyph} />
-            </button>
-          ))}
-        </div>
-      ) : null}
       <div className={styles.stage}>
         <div className={styles.slot} ref={slotRef}>
           <div className={styles.stack}>
@@ -390,7 +418,7 @@ export function LetterComposer({
                 必须挂在 stack 上而不是 stage 上——stack 的宽度就是纸张宽度、
                 位置随纸张居中而移动，工具条才能始终紧贴纸的左边；
                 若挂在 stage 上，它会固定在最左，纸一居中就与它拉开一大段空隙。 */}
-            <div className={styles.toolbar} role="toolbar" aria-label="正文编辑工具栏">
+            <div className={styles.toolbar} role="toolbar" aria-label="正文编辑工具栏" hidden={hideStrip}>
               {tools.map((tool) => (
                 <button
                   key={tool.id}

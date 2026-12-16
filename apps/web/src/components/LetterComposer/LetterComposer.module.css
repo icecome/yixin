@@ -479,9 +479,17 @@
   display: none;
 }
 
+/* 紧凑模式 + 页面级工具条：稿格不再自带上边距，由页面的胶囊工具条接管。
+ * 只影响 data-compact 的稿格壳，纸张模式不匹配。 */
 .shell[data-compact='true'] {
   /* 稿格模式下由外部容器控制滚动与留白，外壳不再有自己的尺寸约束 */
   min-height: 0;
+}
+
+/* 页面主题强调色：备忘录风格的编辑态光标与选区环走 --notes-accent。
+ * 仅在页面显式传 accent 时生效，默认纸张模式不变。 */
+.shell[data-accent='true'] :global([class*='caret']) {
+  background: var(--notes-accent);
 }
 
 /* ═══ 紧凑模式：光标方框不放大 ═══
@@ -506,11 +514,55 @@
   align-items: center;
   gap: 2px;
   flex: 0 0 auto;
-  padding: var(--space-1) var(--space-2);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  padding: 4px;
+  height: 40px;
+  box-sizing: border-box;
+  background: var(--notes-capsule-bg);
+  border: 1px solid var(--notes-capsule-border);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--notes-capsule-shadow);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
   width: fit-content;
+  position: sticky;
+  top: 0;
+  z-index: var(--notes-z-toolbar);
+}
+
+.strip .toolButton {
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--notes-ink);
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    background-color var(--notes-dur-fast) var(--notes-ease-press),
+    color var(--notes-dur-fast) var(--notes-ease-press),
+    transform var(--notes-dur-fast) var(--notes-ease-press);
+}
+
+.strip .toolButton:hover:not(:disabled) {
+  background: var(--notes-capsule-hover);
+  border-color: transparent;
+}
+
+.strip .toolButton:active:not(:disabled) {
+  background: var(--notes-capsule-pressed);
+  transform: scale(0.97);
+}
+
+.strip .toolButton[aria-pressed='true'] {
+  background: var(--notes-accent-soft);
+  border-color: transparent;
+  color: var(--notes-accent);
+}
+
+.strip .toolButton:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--notes-focus-ring);
 }
 
 .strip .toolButton::after {
@@ -541,4 +593,47 @@
   width: 100%;
   height: auto;
   overflow: visible;
+}
+
+/* ═══ 稿格写作态：编辑壳撑满画布 ═══
+ * 写作视图不是一张纸，而是一块可滚的画布：壳（section.shell）占满外层
+ * 给出的高度后，flex 链把高度一路传到 paper，稿格才能铺开。 */
+.shell[data-compact='true'] {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.shell[data-compact='true'] .stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.shell[data-compact='true'] .slot {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.shell[data-compact='true'] .stack {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.shell[data-compact='true'] .paper {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+/* 稿格里编辑器跟纸张等高：纸张已经撑到 100%（上面的 flex 链），
+   编辑器一直是 36px（= 一行 --editor-height），文字只占第一行、下面整片空。
+   把 flex:1 和高度 100% 传下去，GridEditor 的 frame/scroller 各层都是
+   height:100%，于是整张稿格都能落笔。 */
+.shell[data-compact='true'] .editor {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
 }

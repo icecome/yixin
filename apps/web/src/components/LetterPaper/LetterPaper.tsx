@@ -14,7 +14,7 @@
  * 分页容量由 textGrid 给出（可用行数 × 每行字数），版心已不含标题带。
  * 超长块按字符切分并包回同名标签，所以每页正文严格不超过可用行数。
  */
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { LetterAttachmentView } from '@chisu/shared-types';
 
@@ -71,6 +71,20 @@ export interface LetterPaperProps {
    * 纸张因此更接近「真实纸张」的观感，分页器也能抵到视口底部。
    */
   size?: PaperSize;
+  /**
+   * 隐藏内置翻页器：由外层（写信页标题栏）提供翻页按钮。
+   * 不传保持旧行为（详情页等仍用内置翻页器）。
+   */
+  hidePager?: boolean;
+  /**
+   * 翻页器状态回调（仅在 hidePager 时有用）：外层标题栏据此渲染上一页 / 下一页。
+   * 数字为 0 基页码与总页数。
+   */
+  onPagerChange?: (state: { pageIndex: number; pageCount: number; isFirst: boolean; isLast: boolean }) => void;
+  /**
+   * 翻页控制回调：外层拿到 goToPage 后由标题栏按钮调用。
+   */
+  onPagerApi?: (api: { goToPage: (target: number) => void } | null) => void;
 }
 
 export function LetterPaper({
@@ -86,6 +100,9 @@ export function LetterPaper({
   letterGap = DEFAULT_GAP_RATIO,
   paperId,
   size,
+  hidePager = false,
+  onPagerChange,
+  onPagerApi,
 }: LetterPaperProps) {
   const [pageIndex, setPageIndex] = useState(0);
 
@@ -126,6 +143,22 @@ export function LetterPaper({
   const current = pages[safeIndex];
   const isFirst = safeIndex === 0;
   const isLast = safeIndex === pages.length - 1;
+
+  // 外层标题栏翻页：把当前页码与总页数报给写信页（内置翻页器隐藏时才有意义）。
+  useEffect(() => {
+    if (onPagerChange === undefined) return;
+    onPagerChange({ pageIndex: safeIndex, pageCount: pages.length, isFirst, isLast });
+  }, [onPagerChange, safeIndex, pages.length, isFirst, isLast]);
+
+  const goToPage = useCallback(
+    (target: number) => setPageIndex(Math.max(0, Math.min(pages.length - 1, target))),
+    [pages.length],
+  );
+  useEffect(() => {
+    if (onPagerApi === undefined) return;
+    onPagerApi({ goToPage });
+    return () => onPagerApi(null);
+  }, [onPagerApi, goToPage]);
 
   const sheetStyle: React.CSSProperties = {
     '--sheet-width': `${sheet.width}px`,
@@ -227,13 +260,13 @@ export function LetterPaper({
       </div>
 
       {/* 翻页器常驻：条件渲染会让纸张高度跳变，翻页时视觉抖动 */}
-      {(
+      {hidePager ? null : (
         <nav className={styles.pager} aria-label="信纸翻页">
           <button
             type="button"
             className={styles.pagerButton}
             disabled={isFirst || pages.length <= 1}
-            onClick={() => setPageIndex(Math.max(0, safeIndex - 1))}
+            onClick={() => goToPage(safeIndex - 1)}
           >
             上一页
           </button>
@@ -244,7 +277,7 @@ export function LetterPaper({
             type="button"
             className={styles.pagerButton}
             disabled={pages.length <= 1 || isLast}
-            onClick={() => setPageIndex(Math.min(pages.length - 1, safeIndex + 1))}
+            onClick={() => goToPage(safeIndex + 1)}
           >
             下一页
           </button>
