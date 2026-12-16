@@ -26,8 +26,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AttachmentPicker, type PickedAttachment } from '../../components/AttachmentPicker/AttachmentPicker';
 import { LetterComposer } from '../../components/LetterComposer/LetterComposer';
-import type { EditorChangePayload } from '../../components/LetterComposer/types';
+import { MarkdownEditor } from '../../components/LetterComposer/MarkdownEditor';
+import type { EditorAdapter, EditorChangePayload, EditorCommand } from '../../components/LetterComposer/types';
+import { TOOLS, ToolGlyph } from '../../components/LetterComposer/tools';
 import { LetterPaper } from '../../components/LetterPaper/LetterPaper';
+import { OverlayScrollbars } from '../../components/OverlayScrollbars/OverlayScrollbars';
 import { readErrorMessage } from '../../lib/http';
 import { countChars } from '../../lib/format';
 import {
@@ -76,11 +79,12 @@ import {
 } from '../../features/letter-font/use-letter-gap';
 import { useCreatePublicLetter, usePublicLetter } from '../../features/letters/public-api';
 import { useCurrentUser, useIsAuthenticated } from '../../features/session/use-session';
+import { readDraft, useDraft, useUnloadGuard } from './useDraft';
 import {
+  notifyWindowActions,
   registerWindowAction,
   useWindowActionHosted,
 } from '../../features/desktop/window-actions';
-import { readDraft, useDraft, useUnloadGuard } from './useDraft';
 import styles from './ComposePage.module.css';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -89,6 +93,72 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function buildQuoteHtml(letterNo: string, excerpt: string): string {
   const safe = excerpt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<blockquote><p>${safe}</p></blockquote><p><br></p>`;
+}
+
+/** 写信页自有状态：主题外，三栏布局与浮层开关都是本地 UI 状态。 */
+
+/** 「于」只读日期：空草稿写「今天」已有的日期，草稿恢复后取保存日期。 */
+function formatTodayLabel(date: Date): string {
+  return `${date.getMonth() + 1}月${date.getDate()}日`;
+}
+
+/** 收件人文件夹键：空收件人归「未指定」；比较时大小写与首尾空白归一。 */
+const UNASSIGNED_KEY = '';
+const NAV_COLLAPSED_KEY = 'chisu.compose.navCollapsed';
+
+interface RecipientFolder {
+  key: string;
+  label: string;
+  count: number;
+}
+
+function recipientKeyOf(toEmail: string): string {
+  return toEmail.trim().toLowerCase();
+}
+
+function readNavCollapsed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(NAV_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 左栏文件夹树的数据源：现有草稿存储只有当前槽位的一份草稿（按身份分槽），
+ * 不是服务端草稿列表；这里把「当前草稿 + 已落盘的同槽草稿」按 toEmail 归并，
+ * 不伪造不存在的信件。当前内存草稿永远显示；同槽落盘草稿保留它自己的收件人卡，
+ * 这样「恢复」入口在切换文件夹后仍找得到。
+ */
+function buildRecipientFolders(
+  drafts: Array<{ title: string; toEmail: string; text: string; savedAt: string }>,
+): RecipientFolder[] {
+  const map = new Map<string, RecipientFolder>();
+  for (const item of drafts) {
+    const key = recipientKeyOf(item.toEmail);
+    const existing = map.get(key);
+    if (existing !== undefined) {
+      existing.count += 1;
+    } else {
+      map.set(key, { key, label: key === UNASSIGNED_KEY ? '未指定' : key, count: 1 });
+    }
+  }
+  // 「未指定」放末尾，其余按字母序
+  return Array.from(map.values()).sort((a, b) => {
+    if (a.key === b.key) return 0;
+    if (a.key === UNASSIGNED_KEY) return 1;
+    if (b.key === UNASSIGNED_KEY) return -1;
+    return a.key.localeCompare(b.key);
+  });
+}
+
+/** 便签卡时间：优先保存时间的 HH:mm，没有则当前时间；两者都只给到分钟。 */
+function formatNoteTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /**
@@ -120,7 +190,49 @@ export function ComposePage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [replyLoaded, setReplyLoaded] = useState(false);
   const [mode, setMode] = useState<'write' | 'preview'>('write');
-  const [sidePanel, setSidePanel] = useState<'draft' | 'info' | 'layout'>('draft');
+  // 预览左侧面板折叠：写作态的目录/便签栏始终可见，不折叠
+  const [previewSideOpen, setPreviewSideOpen] = useState(true);
+  // 窄屏（<820px）下便签列表与正文区二选一显示；桌面三栏并排
+  const [mobilePane, setMobilePane] = useState<'list' | 'editor'>('editor');
+  // 窄屏判定与 CSS 的 820 断点同步：<820 时侧栏隐藏，标题/保存/恢复改挂便签列表顶部
+  const [isNarrow, setIsNarrow] = useState(
+    () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 819px)').matches,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 819px)');
+    const onChange = (): void => setIsNarrow(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  // 页面级胶囊工具条持有的编辑器适配器；LetterComposer 通过 onAdapterReady 上报
+  const adapterRef = useRef<EditorAdapter | null>(null);
+  const [formatState, setFormatState] = useState<Record<string, boolean>>({});
+  // 撤销 / 重做栈深度：标题栏工具条据此禁用不可用的按钮
+  const [historyDepth, setHistoryDepth] = useState<{ undo: number; redo: number }>({ undo: 0, redo: 0 });
+  // 适配器就绪代数：挂载 / 重建后同步一次标题栏，让格式按钮的可用态跟上
+  const [adapterReadyEpoch, setAdapterReadyEpoch] = useState(0);
+  // 预览翻页交给 LetterPaper 自带的分页器（信纸下方），标题栏不再放翻页器
+  // 当前字数：写作态侧栏与列表卡展示；由 LetterComposer 上报，空稿为 0
+  const [charCount, setCharCount] = useState(0);
+  // 重建编辑器内核的代号：恢复草稿 / 回信预填 / 新建便签改 initialHtml 时递增，
+  // 否则 LetterComposer 只在首次挂载消费 initialHtml（seededRef），新内容进不去。
+  const [editorEpoch, setEditorEpoch] = useState(0);
+  // 左栏收件人文件夹折叠状态：持久化到 localStorage，窄屏仍走 mobilePane
+  const [navCollapsed, setNavCollapsed] = useState<boolean>(readNavCollapsed);
+  // 自绘滚动条的挂载点：宿主 = 本页根（position: relative，窗口内容区整块），
+  // 各滚动区自身是 scrollRef；浮层由 OverlayScrollbars 绘制，贴根节点右缘 3px。
+  const pageRef = useRef<HTMLDivElement>(null);
+  const navSideRef = useRef<HTMLElement>(null);
+  const noteListRef = useRef<HTMLElement>(null);
+  const editorTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const previewSideBodyRef = useRef<HTMLDivElement>(null);
+  const previewStageRef = useRef<HTMLDivElement>(null);
+  // 选中的收件人文件夹（键）；默认 = 当前草稿所属收件人，切草稿/改收件人时跟随
+  const [selectedRecipient, setSelectedRecipient] = useState<string>(UNASSIGNED_KEY);
+  // 写作态草稿列表只认这一份当前草稿，列表卡时间随保存刷新
+  const initialDateRef = useRef(formatTodayLabel(new Date()));
+  // 便签列表的恢复提示与草稿机制沿用；这一步只拆布局不动数据流
   // 纸张拆成三个正交维度：纸色 / 框型 / 界栏。
   // 旧版是一维预设表，6 色 × 2 框型 = 14 张卡，侧栏因此出现滚动条。
   const [paperTint, setPaperTint] = useState<string>(DEFAULT_PAPER_TINT);
@@ -145,12 +257,23 @@ export function ComposePage() {
       fitSheet(paperSize.height, letterSize, letterLayout, charAdvance, columnCount, undefined, letterGap),
     [paperSize, letterSize, letterLayout, charAdvance, columnCount, letterGap],
   );
+  void sheetGrid;
+  void charAdvance;
 
   // 回信：按编号拉取原信，预填收件人与引用块
   const replyQuery = usePublicLetter(replyTo);
 
   const fromEmail = authenticated ? user?.email ?? '当前账号邮箱' : '匿名访客';
   const ownerId = authenticated ? user?.id ?? null : null;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(NAV_COLLAPSED_KEY, navCollapsed ? '1' : '0');
+    } catch {
+      // 隐私模式下 localStorage 不可写：折叠状态退化为会话内
+    }
+  }, [navCollapsed]);
 
   // 草稿：进页面先看有没有残留，有则在侧栏给出恢复入口
   useEffect(() => {
@@ -182,6 +305,7 @@ export function ComposePage() {
     setText(stored.text);
     setInitialHtml(stored.html.length > 0 ? stored.html : undefined);
     setStoredDraftAt(null);
+    setEditorEpoch((value) => value + 1);
   }, [ownerId]);
 
   useEffect(() => {
@@ -197,6 +321,7 @@ export function ComposePage() {
     const excerpt = letter.contentText.slice(0, 200);
     setInitialHtml(buildQuoteHtml(letter.letterNo, excerpt));
     setTitle(letter.title.length > 0 ? `回信：${letter.title}`.slice(0, 100) : '');
+    setEditorEpoch((value) => value + 1);
   }, [replyTo, replyLoaded, replyQuery.data]);
 
   // 注册用户默认落款取昵称；回信或草稿恢复时不覆盖已填值
@@ -216,8 +341,8 @@ export function ComposePage() {
 
   /** 提交：校验 → 发信 → 成功页。 */
   const handleSubmit = useCallback(
-    async (event: React.FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
+    async (event?: React.FormEvent<HTMLFormElement>) => {
+      event?.preventDefault();
       setSubmitError(null);
 
       const nextErrors: Record<string, string> = {};
@@ -285,16 +410,144 @@ export function ComposePage() {
 
   // 有残留草稿时自动保存是暂停的（见 useDraft 的 enabled），此时报「未保存」是误导：
   // 用户当下关心的是「有东西可以恢复」，不是这一秒有没有落盘。
-  const savedHint = storedDraftAt !== null ? '有待恢复的草稿' : savedAt !== null ? '草稿已保存' : '尚未开始保存';
+  const savedHint =
+    storedDraftAt !== null
+      ? '有待恢复的草稿'
+      : savedAt !== null
+        ? `已保存 ${formatNoteTime(savedAt)}`
+        : '就绪';
 
-  /**
-   * 「写作 / 预览」切换。
-   *
-   * 同一份节点渲染两处：窗口标题栏（经 window-actions 通道）与页头。
-   * 标题栏已承接时页头自动隐藏，否则会出现两份切换。
-   * 注册只在挂载期做一次：把注册依赖绑到 mode 或 hosted 上会让注册
-   * 改变 hosted、再触发重渲染重新注册，实测撞上 Maximum update depth。
-   */
+  // 左栏收件人文件夹树：现有草稿存储只有当前槽位一份草稿（按身份分槽），
+  // 故只有「当前草稿」这一张卡；按它的 toEmail 归入对应收件人，空则归「未指定」。
+  const recipientFolders = useMemo(
+    () => buildRecipientFolders([{ title, toEmail, text, savedAt: savedAt ?? new Date().toISOString() }]),
+    [title, toEmail, text, savedAt],
+  );
+  // 当前草稿所属收件人键；无收件人归「未指定」
+  const currentRecipientKey = recipientKeyOf(toEmail);
+  // 选中文件夹跟随当前草稿：改收件人或切草稿后，高亮与中栏都指向草稿所属收件人
+  useEffect(() => {
+    setSelectedRecipient(currentRecipientKey);
+  }, [currentRecipientKey]);
+
+  // 折叠侧栏后维持既有折叠开关语义：写作态折叠时仍可从列表/顶部导航
+
+  // 左栏只列真实文件夹（按 toEmail 分组，空归「未指定」）；中栏标题写该文件夹名
+  const visibleFolders = recipientFolders;
+  const listRecipientLabel = selectedRecipient === UNASSIGNED_KEY ? '未指定' : selectedRecipient;
+  // 中栏只列当前选中收件人下的信件；存储只有一份当前草稿，它属于该收件人才显示
+  const showCurrentInList = selectedRecipient === currentRecipientKey;
+
+  // 写作态便签卡的时间：优先最近保存时间，无则当前时刻（跨日不重算，只读展示）
+  const noteTime = formatNoteTime(savedAt ?? new Date().toISOString());
+  // 摘要：正文前 ~20 字，单行省略；正文空时给当前位置提示「未填写」
+  const noteExcerpt = text.replace(/\s+/g, ' ').trim().slice(0, 20);
+  const noteTitle = title.trim().length > 0 ? title : '无标题信件';
+  // 草稿恢复后「于」取保存日期，空稿取今天；只读，不在发布前伪造寄出日期
+  const dateLabel = storedDraftAt !== null ? formatTodayLabel(new Date(storedDraftAt)) : initialDateRef.current;
+
+  /** 工具条激活态：以适配器为准，适配器更换或选区变化时重算。 */
+  const readPressed = useCallback((): Record<string, boolean> => {
+    const adapter = adapterRef.current;
+    if (adapter === null) return {};
+    const next: Record<string, boolean> = {};
+    for (const tool of TOOLS) {
+      if (tool.toggle !== true) continue;
+      next[tool.id] = adapter.isActive(tool.id);
+    }
+    return next;
+  }, []);
+
+  // 适配器就绪 / 切换：同步一次激活态
+  const handleAdapterReady = useCallback(
+    (adapter: EditorAdapter | null) => {
+      adapterRef.current = adapter;
+      setFormatState(adapter === null ? {} : readPressed());
+      setAdapterReadyEpoch((value) => value + 1);
+    },
+    [readPressed],
+  );
+
+  const handleHistoryChange = useCallback((depth: { undo: number; redo: number }) => {
+    setHistoryDepth((prev) => (prev.undo === depth.undo && prev.redo === depth.redo ? prev : depth));
+  }, []);
+
+  // 选区 / 文档变化时刷新激活态：selectionchange 覆盖键盘与鼠标选区
+  useEffect(() => {
+    const onSelection = (): void => {
+      setFormatState(readPressed());
+    };
+    document.addEventListener('selectionchange', onSelection);
+    return () => document.removeEventListener('selectionchange', onSelection);
+  }, [readPressed]);
+
+  /** 执行编辑器命令：标题栏格式工具条经适配器下发。 */
+  const runCommand = useCallback(
+    (command: EditorCommand): void => {
+      const adapter = adapterRef.current;
+      if (adapter === null) return;
+      adapter.run(command);
+      // 文档或挂起格式变化后立刻刷激活态（selectionchange 不一定触发）
+      setFormatState(readPressed());
+    },
+    [readPressed],
+  );
+
+  /** 新建便签：有内容先确认，确认后清空并回到写作态。 */
+  const handleNewNote = useCallback(() => {
+    const dirty = title.trim().length > 0 || text.trim().length > 0 || toEmail.trim().length > 0
+      || signature.trim().length > 0 || attachments.length > 0;
+    if (dirty && !window.confirm('新建便签会清空当前草稿，确定继续？')) return;
+    setTitle('');
+    setToEmail('');
+    setContactEmail('');
+    setSignature('');
+    setHtml('');
+    setText('');
+    setInitialHtml(undefined);
+    setAttachments([]);
+    setErrors({});
+    setSubmitError(null);
+    setMode('write');
+    setMobilePane('editor');
+    // 清空后重建编辑内核初始内容：LetterComposer 对同一实例只在首次挂载消费 initialHtml，
+    // 因此新建通过 key 变化重建编辑器（旧内容已失去保留意义）。
+    setEditorEpoch((value) => value + 1);
+  }, [attachments, signature, text, title, toEmail]);
+
+  // 残留草稿的恢复 / 丢弃：属于操作按钮，同样挂在标题栏，不占三栏
+  const draftActions =
+    storedDraftAt !== null && draftHint !== null ? (
+      <span className={styles.draftActions}>
+        <button type="button" className={styles.draftAction} onClick={restoreDraft}>
+          恢复
+        </button>
+        <button type="button" className={styles.draftAction} onClick={() => setStoredDraftAt(null)}>
+          丢弃
+        </button>
+      </span>
+    ) : null;
+
+  // 状态条：保存状态 · 字数 +（有残留草稿时）提示 + 恢复 / 丢弃
+  const draftStatus = (
+    <div className={styles.statusBar}>
+      <p className={styles.statusText} role="status" aria-live="polite">
+        <span className={styles.statusSaved}>{savedHint}</span>
+        <span className={styles.statusSep} aria-hidden="true">·</span>
+        <span className={styles.statusCount}>{countChars(text)} 字</span>
+        {draftHint !== null ? (
+          <>
+            <span className={styles.statusSep} aria-hidden="true">·</span>
+            <span className={styles.statusWhen}>{draftHint}</span>
+          </>
+        ) : null}
+      </p>
+      {draftActions}
+    </div>
+  );
+
+  /** 写作 / 预览切换：全页只有这一份。有窗口标题栏时由标题栏经动作通道渲染；
+   *  直接渲染（无窗口壳）时作为页内兜底那份。 */
   const modeTabs = (
     <div className={styles.tabs} role="tablist" aria-label="编辑模式">
       <button
@@ -318,512 +571,732 @@ export function ComposePage() {
     </div>
   );
 
-  useEffect(() => registerWindowAction({ windowId: 'compose', render: () => modeTabs }), []);
+  // ═══ 窗口标题栏工具条（备忘录顶栏）═══
+  // 所有按钮都挂在窗口标题栏：写作 / 预览切换、格式、新建便签、左栏折叠、寄出。
+  // 下方三栏区只放内容，不再出现任何页内按钮（开关型控件除外）。
+  const formatButtons = TOOLS.map((tool) => {
+    const isToggle = tool.toggle === true;
+    const busy = createMutation.isPending || adapterRef.current === null;
+    const disabled =
+      busy ||
+      (tool.id === 'undo' && historyDepth.undo === 0) ||
+      (tool.id === 'redo' && historyDepth.redo === 0);
+    const active = isToggle && formatState[tool.id] === true;
+    return {
+      id: tool.id,
+      label: tool.label,
+      glyph: tool.glyph,
+      isToggle,
+      active,
+      disabled,
+    };
+  });
+
+  const [formatOpen, setFormatOpen] = useState(false);
+  const formatMenuRef = useRef<HTMLDivElement | null>(null);
+  const formatTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  // 写作 / 预览切换、草稿列表切换、进入只读预览时收起格式菜单
+  useEffect(() => {
+    if (mode !== 'write') setFormatOpen(false);
+  }, [mode]);
+  useEffect(() => {
+    if (!formatOpen) return;
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target as Node | null;
+      if (target === null) return;
+      if (formatMenuRef.current?.contains(target) === true) return;
+      if (formatTriggerRef.current?.contains(target) === true) return;
+      setFormatOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      setFormatOpen(false);
+      // 窗口标题栏每次 notifyWindowActions 都整组替换节点，ref 此刻还指着刚卸载的旧按钮；
+      // 用连字符转义写法取「当前的格式按钮」再还焦点。
+      requestAnimationFrame(() => {
+        const current = document.querySelector<HTMLButtonElement>('button[aria-label="格式"]');
+        current?.focus();
+      });
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [formatOpen]);
+
+  // 弹出菜单：打开时把焦点送进第一项，键盘可直接上下选
+  useEffect(() => {
+    if (!formatOpen) return;
+    const first = formatMenuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+    first?.focus();
+  }, [formatOpen]);
+
+  /**
+   * 格式菜单：顶栏只留一个「格式」按钮，8 个格式命令收进弹出面板。
+   * 窄窗口下顶栏不再被挤成竖排 / 截断；宽窗口也不再多占横向空间。
+   */
+  const formatMenu = (
+    <div className={styles.formatMenu} ref={formatMenuRef}>
+      <div className={styles.formatMenuRow} role="group" aria-label="文字格式">
+        {formatButtons.map((tool) => (
+          <button
+            key={tool.id}
+            type="button"
+            className={tool.active ? styles.toolButtonActive : styles.toolButton}
+            aria-label={tool.label}
+            aria-pressed={tool.isToggle ? tool.active : undefined}
+            title={tool.label}
+            disabled={tool.disabled}
+            onClick={() => {
+              runCommand(tool.id as EditorCommand);
+              setFormatOpen(false);
+            }}
+          >
+            <ToolGlyph glyph={tool.glyph} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  const toolbar = (
+    <div className={styles.formatWrap}>
+      <button
+        ref={formatTriggerRef}
+        type="button"
+        className={formatOpen ? styles.formatTriggerOpen : styles.formatTrigger}
+        aria-label="格式"
+        aria-haspopup="dialog"
+        aria-expanded={formatOpen}
+        aria-controls="compose-format-menu"
+        title="格式"
+        disabled={false}
+        onClick={() => setFormatOpen((open) => !open)}
+      >
+        格式
+      </button>
+      {formatOpen ? (
+        <div
+          id="compose-format-menu"
+          className={styles.formatPopover}
+          role="dialog"
+          aria-label="格式"
+          onKeyDown={(event) => {
+            // 上下键在菜单项之间移动焦点，Esc 交给外层文档监听关闭
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+            const items = Array.from(
+              formatMenuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [],
+            );
+            if (items.length === 0) return;
+            event.preventDefault();
+            const current = items.indexOf(document.activeElement as HTMLButtonElement);
+            const next = event.key === 'ArrowDown' ? current + 1 : current - 1;
+            items[(next + items.length) % items.length].focus();
+          }}
+        >
+          {formatMenu}
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const toolbarSlot = toolbar;
+
+  // 新建便签：写作态始终可用；按钮已从列表头移到标题栏
+  const newNoteButton = (
+    <button
+      type="button"
+      className={styles.navNewFolder}
+      onClick={handleNewNote}
+      aria-label="新建便签"
+      title="新建便签"
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+    </button>
+  );
+
+  // 左栏折叠：写作态折收件人文件夹，预览态折预览侧栏，共用标题栏一个位置
+  const leftCollapsed = mode === 'write' ? navCollapsed : !previewSideOpen;
+  const leftColumnToggle = (
+    <button
+      type="button"
+      className={styles.navToggle}
+      aria-label={leftCollapsed ? (mode === 'write' ? '展开收件人文件夹' : '展开面板') : (mode === 'write' ? '收起收件人文件夹' : '收起面板')}
+      aria-expanded={!leftCollapsed}
+      aria-controls={mode === 'write' ? 'compose-recipient-folders' : undefined}
+      onClick={() => {
+        if (mode === 'write') setNavCollapsed((v) => !v);
+        else setPreviewSideOpen((v) => !v);
+      }}
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="14" rx="2.5" />
+        <path d="M9 5v14" />
+      </svg>
+    </button>
+  );
+
+  const sendButton =
+    mode === 'preview' ? (
+      <button
+        type="button"
+        className={styles.sendButton}
+        disabled={createMutation.isPending}
+        onClick={() => {
+          void handleSubmit();
+        }}
+      >
+        {createMutation.isPending ? '正在寄出…' : '寄出这封信'}
+      </button>
+    ) : null;
+
+  // 窗口标题栏动作（右段）：
+  // - 写作态：空（新建/格式/写作·预览与寄出都在编辑区顶部标题条里）
+  // - 预览态：写作/预览 tab + 寄出（右对齐）
+  const windowActions =
+    mode === 'preview' ? (
+      <div className={`${styles.windowActions} ${styles.windowActionsPreview}`}>
+        {leftColumnToggle}
+        <span className={styles.actionsSpacer} />
+        {modeTabs}
+        {sendButton}
+      </div>
+    ) : navCollapsed ? (
+      <div className={styles.windowActions}>{leftColumnToggle}</div>
+    ) : null;
+  /* 展开按钮只在 navCollapsed 时出现在标题栏；左栏卡片内收起按钮始终在卡片左上角。 */
+
+
+  // 经动作通道报给窗口层：标题栏渲染时调用 render 读最新 ref，页面 state 变化后
+  // 用 notifyWindowActions 通知窗口层重渲染。注册只做一次（空依赖），避免
+  // 注册 / 重渲染互相触发（实测 Maximum update depth exceeded）。
+  const windowActionsRef = useRef(windowActions);
+  windowActionsRef.current = windowActions;
+  useEffect(
+    () =>
+      registerWindowAction({
+        windowId: 'compose',
+        render: () => windowActionsRef.current,
+      }),
+    [],
+  );
+  useEffect(() => {
+    // 标题栏动作是惰性读 ref：页面 state 变化后通知窗口层重取，没有订阅者时
+    // 只是刷新了快照引用，不触发任何重渲染（无窗口壳的单测/旧路由不受影响）。
+    // formatOpen 也要列入：点「格式」只改这个 state，不通知的话标题栏里那份
+    // aria-expanded / 弹出面板还停在 false。
+    notifyWindowActions();
+  }, [mode, navCollapsed, previewSideOpen, title, signature, toEmail, contactEmail, provideContactEmail, formatOpen, adapterReadyEpoch, formatState]);
   const tabsHosted = useWindowActionHosted('compose');
 
-  return (
-    <div className={styles.page}>
-      <header className={styles.head}>
-        <h1 className={styles.title}>{replyTo !== null ? '回一封信' : '写一封信'}</h1>
-        <div className={styles.headActions}>
-          {tabsHosted ? null : modeTabs}
-          <span className={styles.roleNote}>
-            {authenticated ? `${fromEmail} 发信` : provideContactEmail ? '匿名访客发信' : '完全匿名发信'}
-          </span>
-        </div>
-      </header>
+  const draftTitleFields = (
+    <div className={isNarrow ? styles.navFootFieldsNarrow : styles.navFootFields}>
+      <div className={styles.field}>
+        <label className={styles.label} htmlFor={isNarrow ? 'letter-title' : 'preview-letter-title'}>
+          标题（选填）
+        </label>
+        <input
+          id={isNarrow ? 'letter-title' : 'preview-letter-title'}
+          className={styles.input}
+          value={title}
+          maxLength={100}
+          placeholder="给这封信起个名字（选填）"
+          onChange={(event) => setTitle(event.target.value)}
+        />
+        <p className={styles.hint}>不会印在信纸上</p>
+      </div>
+    </div>
+  );
 
-      {replyHint !== null ? <p className={styles.replyHint}>{replyHint}</p> : null}
+  return (
+    <div className={styles.page} data-notes-page ref={pageRef}>
+
+      {/* 无窗口壳时的兜底：页内不挂 AppWindow 标题栏，页内自己渲染全套动作
+          （fold toggle / new note / 格式 / 写作 · 预览 / 寄出） */}
+      {tabsHosted ? null : mode === 'write' ? (navCollapsed ? <div className={styles.fallbackBar}>{leftColumnToggle}</div> : null) : (
+        <div className={styles.fallbackBar}>
+          {leftColumnToggle}
+          {modeTabs}
+          {sendButton}
+        </div>
+      )}
 
       {/* 预览与写作同时挂载，用 hidden 切换：
           卸载 LetterComposer 会销毁编辑器内核状态，切回时内容与撤销栈全丢。
           两个视图都是「切换」而不是「追加」，[hidden] 在 global.css 里强制 display:none。 */}
-      <div className={styles.body} hidden={mode !== 'write'}>
-
-        {/* 左侧栏在前、正文在后：参考 Typora 的「大纲 + 编辑区」结构。
-            左侧栏承担草稿箱 / 信件信息 / 排版，正文区只负责写字。
-            三块都用 <details> 折叠：写作长文时可以把非必要的块收起，
-            把横向空间全让给正文。 */}
-        {/* 左侧栏：三栏标签切换（对齐 Typora 的「文件 / 大纲」）。
-            顶部一排标签、选中项带下划线；下方只渲染当前一栏。
-            比折叠更适合窗口：同一时刻只占一个主题，不产生嵌套滚动。 */}
-        <aside className={styles.side}>
-          <form className={styles.sideCard} onSubmit={handleSubmit} noValidate>
-            <div className={styles.sideTabs} role="tablist" aria-label="侧栏">
-              {([
-                { id: 'draft', label: '草稿箱' },
-                { id: 'info', label: '信件信息' },
-                { id: 'layout', label: '排版' },
-              ] as const).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  id={`side-tab-${tab.id}`}
-                  aria-selected={sidePanel === tab.id}
-                  aria-controls={`side-panel-${tab.id}`}
-                  className={sidePanel === tab.id ? styles.sideTabActive : styles.sideTab}
-                  onClick={() => setSidePanel(tab.id)}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <div
-              className={styles.sidePane}
-              role="tabpanel"
-              id="side-panel-draft"
-              aria-labelledby="side-tab-draft"
-              hidden={sidePanel !== 'draft'}
-            >
-            <section className={styles.pane} aria-label="草稿箱">
-              <h3 className={styles.paneTitle}>草稿箱</h3>
-              <div className={styles.draftBar} role="status">
-                <span className={styles.draftState}>{savedHint}</span>
+      <div
+        className={styles.body}
+        data-mobile-pane={mobilePane}
+        hidden={mode !== 'write'}
+      >
+        {/* ═══ 写作态：整窗三栏（macOS 26 备忘录）═══
+         * 左：收件人文件夹栏（圆角玻璃卡片，折叠按钮放在卡片内左上角；折叠后整栏隐藏）
+         * 中：信件列表（当前收件人下的草稿卡）
+         * 右：正文列 = 编辑区顶部标题条（新建 → 格式 → 写作/预览，左对齐分界线，
+         *     随左栏折叠一起平移）+ 正文 + 底部状态条（状态 + 恢复/丢弃）
+         * 寄出在预览态的顶栏右端。 */}
+        <form className={styles.notesForm} onSubmit={handleSubmit} noValidate>
+          {/* 左栏折叠后整栏不进入可访问树；折叠 / 展开按钮只在标题栏 */}
+          {navCollapsed ? null : (
+            <aside className={styles.navSide} aria-label="收件人文件夹" ref={navSideRef}>
+              <div className={styles.navHead}>
+                {leftColumnToggle}
               </div>
-              {draftHint !== null ? (
-                <p className={styles.draftActions}>
-                  <span className={styles.draftWhen}>{draftHint}</span>
-                  <button type="button" className={styles.draftAction} onClick={restoreDraft}>
-                    恢复
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.draftAction}
-                    onClick={() => setStoredDraftAt(null)}
-                  >
-                    丢弃
-                  </button>
-                </p>
-              ) : null}
-              <p className={styles.sideMeta}>
-                <span className={styles.sideMetaCount}>{countChars(text)} 字</span>
-                <span className={styles.sideMetaGrid}>
-                  {sheetGrid.lines} {letterLayout === 'vertical' ? '列' : '行'} · 每{letterLayout === 'vertical' ? '列' : '行'} {sheetGrid.perLine} 字
-                </span>
-              </p>
-            </section>
-
-            </div>
-
-            <div
-              className={styles.sidePane}
-              role="tabpanel"
-              id="side-panel-info"
-              aria-labelledby="side-tab-info"
-              hidden={sidePanel !== 'info'}
-            >
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="letter-title">
-                  标题（选填）
-                </label>
-                <input
-                  id="letter-title"
-                  className={styles.input}
-                  value={title}
-                  maxLength={100}
-                  placeholder="给这封信起个名字（选填）"
-                  onChange={(event) => setTitle(event.target.value)}
-                />
-                <p className={styles.hint}>仅用于信箱与回信识别，不会印在信纸上。</p>
-              </div>
-
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="signature">
-                  落款
-                </label>
-                <input
-                  id="signature"
-                  className={styles.input}
-                  value={signature}
-                  maxLength={40}
-                  placeholder={authenticated ? '默认取账号昵称' : '留空则显示「匿名访客」'}
-                  onChange={(event) => setSignature(event.target.value)}
-                />
-              </div>
-
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="from-email">
-                  发件邮箱
-                </label>
-                <input id="from-email" className={styles.input} value={fromEmail} readOnly />
-                {authenticated ? (
-                  <>
-                    <label className={styles.switchRow}>
-                      <input
-                        type="checkbox"
-                        className={styles.switch}
-                        checked={showEmail}
-                        onChange={(event) => setShowEmail(event.target.checked)}
-                      />
-                      <span>在信中显示邮箱</span>
-                    </label>
-                    <p className={styles.hint}>
-                      关闭后收件人看到落款昵称。登录状态下寄出的信仍会记入你的往来。
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <label className={styles.switchRow}>
-                      <input
-                        type="checkbox"
-                        className={styles.switch}
-                        checked={provideContactEmail}
-                        onChange={(event) => setProvideContactEmail(event.target.checked)}
-                      />
-                      <span>提供联系邮箱</span>
-                    </label>
-                    <p className={styles.hint}>关闭后对方无法回复，你仍可用编号查信。</p>
-                  </>
-                )}
-              </div>
-
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="to-email">
-                  收件邮箱 <span aria-hidden="true">*</span>
-                </label>
-                <input
-                  id="to-email"
-                  className={styles.input}
-                  type="email"
-                  value={toEmail}
-                  placeholder="name@example.com"
-                  autoComplete="email"
-                  aria-invalid={errors.toEmail !== undefined}
-                  aria-describedby={errors.toEmail !== undefined ? 'to-email-error' : undefined}
-                  onChange={(event) => setToEmail(event.target.value)}
-                />
-                {errors.toEmail !== undefined ? (
-                  <p className={styles.error} id="to-email-error" role="alert">
-                    {errors.toEmail}
-                  </p>
-                ) : null}
-              </div>
-
-              {!authenticated && provideContactEmail ? (
-                <div className={styles.field}>
-                  <label className={styles.label} htmlFor="contact-email">
-                    联系邮箱 <span aria-hidden="true">*</span>
-                  </label>
-                  <input
-                    id="contact-email"
-                    className={styles.input}
-                    type="email"
-                    value={contactEmail}
-                    placeholder="让对方知道回信地址"
-                    aria-invalid={errors.contactEmail !== undefined}
-                    aria-describedby={errors.contactEmail !== undefined ? 'contact-email-error' : undefined}
-                    onChange={(event) => setContactEmail(event.target.value)}
-                  />
-                  <p className={styles.hint}>不创建账号，无收信箱权限。</p>
-                  {errors.contactEmail !== undefined ? (
-                    <p className={styles.error} id="contact-email-error" role="alert">
-                      {errors.contactEmail}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-
-              <AttachmentPicker
-                value={attachments}
-                onChange={setAttachments}
-                disabled={createMutation.isPending}
-              />
-            </div>
-
-            <div
-              className={styles.sidePane}
-              role="tabpanel"
-              id="side-panel-layout"
-              aria-labelledby="side-tab-layout"
-              hidden={sidePanel !== 'layout'}
-            >
-              {/* 字体改为下拉菜单：卡片式排不下 7 款（侧栏会出现滚动条），
-                  且卡片只能给两个字做样张，毛笔字体看不出笔锋。
-                  下拉项的样张用该字体自身渲染整句「见字如面」，
-                  选中项的预览行也用它，切换后立刻能看到实际效果。 */}
-              <fieldset className={styles.fontField}>
-                <legend className={styles.label}>正文字体</legend>
-                <select
-                  className={styles.fontSelect}
-                  aria-label="正文字体"
-                  value={letterFont}
-                  onChange={(event) => setLetterFont(event.currentTarget.value as LetterFont)}
-                >
-                  {(['印刷体', '手写体', '系统'] as const).map((group) => (
-                    <optgroup key={group} label={group}>
-                      {LETTER_FONT_OPTIONS.filter((option) => option.group === group).map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-                <p
-                  className={styles.fontPreview}
-                  style={{
-                    fontFamily:
-                      LETTER_FONT_OPTIONS.find((option) => option.value === letterFont)?.sampleFamily ??
-                      'var(--font-sans)',
-                  }}
-                  aria-hidden="true"
-                >
-                  见字如面
-                </p>
-              </fieldset>
-
-              <fieldset className={styles.fontField}>
-                <legend className={styles.label}>
-                  正文字号
-                  <span className={styles.fieldValue}>{letterSize} px</span>
-                </legend>
-                {/*
-                 * 滑块而非三档：只限制最小 / 最大，中间任意整数可选。
-                 * 几何内核的每条约束（charStep ≥ advance、内容总宽 ≤ 跨度 −
-                 * SAFE_SLACK）都与字号是否连续无关，所以任意字号都不会重叠，
-                 * 只有「每行字数」随字号连续变化。
-                 */}
-                <div className={styles.sizeSlider}>
-                  <span className={styles.sizeSliderMark} aria-hidden="true">
-                    {LETTER_SIZE_MIN}
-                  </span>
-                  <input
-                    type="range"
-                    className={styles.sizeRange}
-                    min={LETTER_SIZE_MIN}
-                    max={LETTER_SIZE_MAX}
-                    step={LETTER_SIZE_STEP}
-                    value={letterSize}
-                    aria-label="正文字号"
-                    aria-valuetext={`${letterSize} 像素`}
-                    onChange={(event) => setLetterSize(Number(event.currentTarget.value))}
-                  />
-                  <span className={styles.sizeSliderMark} aria-hidden="true">
-                    {LETTER_SIZE_MAX}
-                  </span>
-                </div>
-              </fieldset>
-
-              <fieldset className={styles.fontField}>
-                <legend className={styles.label}>
-                  字距
-                  <span className={styles.fieldValue}>{gapPxOf(letterGap, letterSize)} px</span>
-                </legend>
-                {/*
-                 * 字距是「字间空隙 / 字号」的比例，不是固定像素：换字号后
-                 * 字距跟着等比缩放，观感不变。下限就是防重叠的物理下界
-                 * （0.18em），因此无论怎么拖都不会让笔画交叠；调大只会让
-                 * 每行排得少一些、格子更疏朗。
-                 */}
-                <div className={styles.sizeSlider}>
-                  <span className={styles.sizeSliderMark} aria-hidden="true">
-                    紧
-                  </span>
-                  <input
-                    type="range"
-                    className={styles.sizeRange}
-                    min={LETTER_GAP_MIN}
-                    max={LETTER_GAP_MAX}
-                    step={LETTER_GAP_STEP}
-                    value={letterGap}
-                    aria-label="字距"
-                    aria-valuetext={`${gapPxOf(letterGap, letterSize)} 像素`}
-                    onChange={(event) => setLetterGap(Number(event.currentTarget.value))}
-                  />
-                  <span className={styles.sizeSliderMark} aria-hidden="true">
-                    疏
-                  </span>
-                </div>
-              </fieldset>
-
-              {/* 纸张拆三维：纸色 × 框型 × 界栏。
-                  旧版是一维预设表，6 色 × 2 框型 = 14 张卡，侧栏因此出现
-                  滚动条。三者本来正交——换颜色不该改框型，换框型不该改颜色——
-                  拆开后卡片总数 7 + 3 + 2 = 12 个，但每行更紧凑、无滚动。 */}
-              <fieldset className={styles.fontField}>
-                <legend className={styles.label}>纸色</legend>
-                <div className={styles.paperGrid}>
-                  {PAPER_TINTS.map((tint) => (
-                    <label
-                      key={tint.id}
-                      className={paperTint === tint.id ? styles.paperOptionActive : styles.paperOption}
-                      title={tint.name}
-                    >
-                      <input
-                        type="radio"
-                        name="paper-tint"
-                        className={styles.fontRadio}
-                        value={tint.id}
-                        aria-label={tint.name}
-                        checked={paperTint === tint.id}
-                        onChange={() => setPaperTint(tint.id)}
-                      />
-                      <span
-                        className={styles.paperSwatch}
-                        style={{ borderColor: tint.tint, backgroundColor: tint.bgColor }}
-                        aria-hidden="true"
-                      />
-                      <span className={styles.fontLabel}>{tint.name}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <fieldset className={styles.fontField}>
-                <legend className={styles.label}>框型</legend>
-                <div className={styles.sizeOptions}>
-                  {FRAME_OPTIONS.map((option) => (
-                    <label
-                      key={option.id}
-                      className={paperFrame === option.id ? styles.sizeOptionActive : styles.sizeOption}
-                    >
-                      <input
-                        type="radio"
-                        name="paper-frame"
-                        className={styles.fontRadio}
-                        value={option.id}
-                        checked={paperFrame === option.id}
-                        onChange={() => setPaperFrame(option.id)}
-                      />
-                      {option.name}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <fieldset className={styles.fontField}>
-                <legend className={styles.label}>界栏</legend>
-                <div className={styles.sizeOptions}>
-                  {PATTERN_OPTIONS.map((option) => (
-                    <label
-                      key={option.id}
-                      className={paperPattern === option.id ? styles.sizeOptionActive : styles.sizeOption}
-                    >
-                      <input
-                        type="radio"
-                        name="paper-pattern"
-                        className={styles.fontRadio}
-                        value={option.id}
-                        checked={paperPattern === option.id}
-                        onChange={() => setPaperPattern(option.id)}
-                      />
-                      {option.name}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <fieldset className={styles.fontField}>
-                <legend className={styles.label}>版式</legend>
-                <div className={styles.sizeOptions}>
-                  {LETTER_LAYOUT_OPTIONS.map((option) => (
-                    <label
-                      key={option.value}
-                      className={letterLayout === option.value ? styles.sizeOptionActive : styles.sizeOption}
-                    >
-                      <input
-                        type="radio"
-                        name="letter-layout"
-                        className={styles.fontRadio}
-                        value={option.value}
-                        aria-label={option.label}
-                        checked={letterLayout === option.value}
-                        onChange={() => setLetterLayout(option.value)}
-                      />
-                      <span
-                        className={
-                          option.value === 'vertical' ? styles.layoutSampleVertical : styles.layoutSample
-                        }
+              <ul className={styles.navFolders} id="compose-recipient-folders">
+                {visibleFolders.filter((folder) => folder.key !== UNASSIGNED_KEY).map((folder) => {
+                  const active = folder.key === selectedRecipient;
+                  return (
+                    <li key={folder.key || 'unassigned'}>
+                      <button
+                        type="button"
+                        className={active ? styles.navFolderActive : styles.navFolder}
+                        aria-current={active ? 'true' : undefined}
+                        onClick={() => setSelectedRecipient(folder.key)}
                       >
-                        字
-                      </span>
-                      <span className={styles.fontLabel}>{option.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                        </svg>
+                        <span className={styles.navFolderName}>{folder.label}</span>
+                        <span className={styles.navFolderCount}>{folder.count}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
 
-              <fieldset className={styles.fontField} aria-label="每页列数">
-                <legend className={styles.label}>每页列数</legend>
-                <div className={`${styles.sizeOptions} ${styles.columnOptions}`}>
-                  {COLUMN_COUNT_OPTIONS.map((option) => (
-                    <label
-                      key={option.value}
-                      className={columnCount === option.value ? styles.sizeOptionActive : styles.sizeOption}
-                    >
-                      <input
-                        type="radio"
-                        name="letter-column-count"
-                        className={styles.fontRadio}
-                        value={option.value}
-                        aria-label={`${option.label}·${option.hint}`}
-                        checked={columnCount === option.value}
-                        onChange={() => setColumnCount(option.value)}
-                      />
-                      <span className={styles.columnSample}>{option.label}</span>
-                      <span className={styles.fontLabel}>{option.hint}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            </div>
+            </aside>
+          )}
 
+          <section className={styles.noteList} aria-label="信件列表" ref={noteListRef}>
+            {isNarrow ? draftTitleFields : null}
+            <h2 className={styles.writeTitle}>写信</h2>
+            <ul className={styles.noteCards}>
+              <li>
+                <button
+                  type="button"
+                  className={styles.noteCardActive}
+                  aria-current="true"
+                  onClick={() => setMobilePane('editor')}
+                >
+                  <span className={styles.noteCardTitle}>{noteTitle}</span>
+                  <span className={styles.noteCardMeta}>
+                    <span className={styles.noteCardTime}>{noteTime}</span>
+                    <span className={styles.noteCardExcerpt}>
+                      {noteExcerpt.length > 0 ? noteExcerpt : '无更多文本'}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            </ul>
+            {isNarrow ? draftStatus : null}
+          </section>
+
+          <div className={styles.editorColumn}>
+            {/* 编辑区顶部标题条：按中栏分界线左对齐（新建 → 格式），写作/预览切右端 */}
+            {(
+              <div className={styles.editorTopBar} data-compose-topbar>
+                <div className={styles.editorTopStart}>
+                  {newNoteButton}
+                  {toolbarSlot}
+                </div>
+                {modeTabs}
+              </div>
+            )}
+            <WritingRoom
+              key={editorEpoch}
+              onChange={handleEditorChange}
+              onCharCount={setCharCount}
+              onAdapterReady={handleAdapterReady}
+              onHistoryChange={handleHistoryChange}
+              initialHtml={initialHtml}
+              bodyError={errors.body}
+              disabled={createMutation.isPending}
+              letterSize={letterSize}
+              textareaRef={editorTextareaRef}
+            />
+
+            {isNarrow ? null : draftStatus}
             {submitError !== null ? (
               <p className={styles.error} role="alert">
                 {submitError}
               </p>
             ) : null}
+          </div>
+          <OverlayScrollbars scrollRef={navSideRef} hostRef={pageRef} label="收件人文件夹滚动条" />
+          <OverlayScrollbars scrollRef={noteListRef} hostRef={pageRef} label="信件列表滚动条" />
+          <OverlayScrollbars scrollRef={editorTextareaRef} hostRef={pageRef} label="正文滚动条" />
+        </form>
+      </div>
 
-            {/* 寄出固定在侧栏底部：三栏切换时任何一栏都能直接提交，
-                不再随当前栏显隐（旧版把它藏在「信件信息」里，切到别的栏就找不到）。 */}
-            <div className={styles.actions}>
-              <button type="submit" className={styles.primary} disabled={createMutation.isPending}>
-                {createMutation.isPending ? '正在寄出…' : '寄出这封信'}
-              </button>
-            </div>
-          </form>
+      <div className={styles.previewBody} hidden={mode !== 'preview'}>
+        <div className={styles.previewBodyRow}>
+        {/* 侧栏折叠后整栏不进入可访问树；折叠 / 展开按钮只在标题栏 */}
+        {previewSideOpen ? (
+        <aside className={styles.previewSide}>
+          <div className={styles.previewSideBody} ref={previewSideBodyRef}>
+              <section
+                className={styles.previewPane}
+                id="side-panel-info"
+                aria-label="信件信息"
+              >
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="preview-letter-title">
+                    标题
+                  </label>
+                  <input
+                    id="preview-letter-title"
+                    className={styles.input}
+                    value={title}
+                    maxLength={100}
+                    placeholder="给这封信起个名字（选填）"
+                    onChange={(event) => setTitle(event.target.value)}
+                  />
+                  <p className={styles.hint}>用于信箱与回信识别，不印在信纸上。</p>
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="preview-signature">
+                    落款
+                  </label>
+                  <input
+                    id="preview-signature"
+                    className={styles.input}
+                    value={signature}
+                    maxLength={40}
+                    title="落款署名，显示为发件人"
+                    placeholder={authenticated ? '落款署名，默认取账号昵称' : '落款署名，留空则显示「匿名访客」'}
+                    onChange={(event) => setSignature(event.target.value)}
+                  />
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="preview-from-email">
+                    发件邮箱
+                  </label>
+                  <input id="preview-from-email" className={styles.input} value={fromEmail} readOnly />
+                  {authenticated ? (
+                    <>
+                      <label className={styles.switchRow}>
+                        <input
+                          type="checkbox"
+                          className={styles.switch}
+                          checked={showEmail}
+                          onChange={(event) => setShowEmail(event.target.checked)}
+                        />
+                        <span>在信中显示邮箱</span>
+                      </label>
+                      <p className={styles.hint}>
+                        关闭后收件人看到落款昵称。登录状态下寄出的信仍会记入你的往来。
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <label className={styles.switchRow}>
+                        <input
+                          type="checkbox"
+                          className={styles.switch}
+                          checked={provideContactEmail}
+                          onChange={(event) => setProvideContactEmail(event.target.checked)}
+                        />
+                        <span>提供联系邮箱</span>
+                      </label>
+                      <p className={styles.hint}>关闭后对方无法回复，你仍可用编号查信。</p>
+                    </>
+                  )}
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="preview-to-email">
+                    收件邮箱 <span aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id="preview-to-email"
+                    className={styles.input}
+                    type="email"
+                    value={toEmail}
+                    placeholder="name@example.com"
+                    autoComplete="email"
+                    aria-invalid={errors.toEmail !== undefined}
+                    onChange={(event) => setToEmail(event.target.value)}
+                  />
+                </div>
+                {!authenticated && provideContactEmail ? (
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="preview-contact-email">
+                      联系邮箱 <span aria-hidden="true">*</span>
+                    </label>
+                    <input
+                      id="preview-contact-email"
+                      className={styles.input}
+                      type="email"
+                      value={contactEmail}
+                      placeholder="让对方知道回信地址"
+                      aria-invalid={errors.contactEmail !== undefined}
+                      onChange={(event) => setContactEmail(event.target.value)}
+                    />
+                    <p className={styles.hint}>不创建账号，无收信箱权限。</p>
+                    {errors.contactEmail !== undefined ? (
+                      <p className={styles.error} id="contact-email-error" role="alert">
+                        {errors.contactEmail}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </section>
+              <section
+                className={styles.previewPane}
+                id="side-panel-layout"
+                aria-label="排版"
+              >
+                <fieldset className={styles.fontField}>
+                  <legend className={styles.label}>正文字体</legend>
+                  <select
+                    className={styles.fontSelect}
+                    aria-label="正文字体"
+                    value={letterFont}
+                    onChange={(event) => setLetterFont(event.currentTarget.value as LetterFont)}
+                  >
+                    {(['印刷体', '手写体', '系统'] as const).map((group) => (
+                      <optgroup key={group} label={group}>
+                        {LETTER_FONT_OPTIONS.filter((option) => option.group === group).map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <p
+                    className={styles.fontPreview}
+                    style={{
+                      fontFamily:
+                        LETTER_FONT_OPTIONS.find((option) => option.value === letterFont)?.sampleFamily ??
+                        'var(--font-sans)',
+                    }}
+                    aria-hidden="true"
+                  >
+                    见字如面
+                  </p>
+                </fieldset>
+
+                <fieldset className={styles.fontField}>
+                  <legend className={styles.label}>
+                    正文字号
+                    <span className={styles.fieldValue}>{letterSize} px</span>
+                  </legend>
+                  <div className={styles.sizeSlider}>
+                    <span className={styles.sizeSliderMark} aria-hidden="true">
+                      {LETTER_SIZE_MIN}
+                    </span>
+                    <input
+                      type="range"
+                      className={styles.sizeRange}
+                      min={LETTER_SIZE_MIN}
+                      max={LETTER_SIZE_MAX}
+                      step={LETTER_SIZE_STEP}
+                      value={letterSize}
+                      aria-label="正文字号"
+                      aria-valuetext={`${letterSize} 像素`}
+                      onChange={(event) => setLetterSize(Number(event.currentTarget.value))}
+                    />
+                    <span className={styles.sizeSliderMark} aria-hidden="true">
+                      {LETTER_SIZE_MAX}
+                    </span>
+                  </div>
+                </fieldset>
+
+                <fieldset className={styles.fontField}>
+                  <legend className={styles.label}>
+                    字距
+                    <span className={styles.fieldValue}>{gapPxOf(letterGap, letterSize)} px</span>
+                  </legend>
+                  <div className={styles.sizeSlider}>
+                    <span className={styles.sizeSliderMark} aria-hidden="true">
+                      紧
+                    </span>
+                    <input
+                      type="range"
+                      className={styles.sizeRange}
+                      min={LETTER_GAP_MIN}
+                      max={LETTER_GAP_MAX}
+                      step={LETTER_GAP_STEP}
+                      value={letterGap}
+                      aria-label="字距"
+                      aria-valuetext={`${gapPxOf(letterGap, letterSize)} 像素`}
+                      onChange={(event) => setLetterGap(Number(event.currentTarget.value))}
+                    />
+                    <span className={styles.sizeSliderMark} aria-hidden="true">
+                      疏
+                    </span>
+                  </div>
+                </fieldset>
+
+                <fieldset className={styles.fontField}>
+                  <legend className={styles.label}>纸色</legend>
+                  <div className={styles.paperGrid}>
+                    {PAPER_TINTS.map((tint) => (
+                      <label
+                        key={tint.id}
+                        className={paperTint === tint.id ? styles.paperOptionActive : styles.paperOption}
+                        title={tint.name}
+                      >
+                        <input
+                          type="radio"
+                          name="paper-tint"
+                          className={styles.fontRadio}
+                          value={tint.id}
+                          aria-label={tint.name}
+                          checked={paperTint === tint.id}
+                          onChange={() => setPaperTint(tint.id)}
+                        />
+                        <span
+                          className={styles.paperSwatch}
+                          style={{ borderColor: tint.tint, backgroundColor: tint.bgColor }}
+                          aria-hidden="true"
+                        />
+                        <span className={styles.fontLabel}>{tint.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <fieldset className={styles.fontField}>
+                  <legend className={styles.label}>框型</legend>
+                  <div className={styles.sizeOptions}>
+                    {FRAME_OPTIONS.map((option) => (
+                      <label
+                        key={option.id}
+                        className={paperFrame === option.id ? styles.sizeOptionActive : styles.sizeOption}
+                      >
+                        <input
+                          type="radio"
+                          name="paper-frame"
+                          className={styles.fontRadio}
+                          value={option.id}
+                          checked={paperFrame === option.id}
+                          onChange={() => setPaperFrame(option.id)}
+                        />
+                        {option.name}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <fieldset className={styles.fontField}>
+                  <legend className={styles.label}>界栏</legend>
+                  <div className={styles.sizeOptions}>
+                    {PATTERN_OPTIONS.map((option) => (
+                      <label
+                        key={option.id}
+                        className={paperPattern === option.id ? styles.sizeOptionActive : styles.sizeOption}
+                      >
+                        <input
+                          type="radio"
+                          name="paper-pattern"
+                          className={styles.fontRadio}
+                          value={option.id}
+                          checked={paperPattern === option.id}
+                          onChange={() => setPaperPattern(option.id)}
+                        />
+                        {option.name}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <fieldset className={styles.fontField}>
+                  <legend className={styles.label}>版式</legend>
+                  <div className={styles.sizeOptions}>
+                    {LETTER_LAYOUT_OPTIONS.map((option) => (
+                      <label
+                        key={option.value}
+                        className={letterLayout === option.value ? styles.sizeOptionActive : styles.sizeOption}
+                      >
+                        <input
+                          type="radio"
+                          name="letter-layout"
+                          className={styles.fontRadio}
+                          value={option.value}
+                          aria-label={option.label}
+                          checked={letterLayout === option.value}
+                          onChange={() => setLetterLayout(option.value)}
+                        />
+                        <span
+                          className={
+                            option.value === 'vertical' ? styles.layoutSampleVertical : styles.layoutSample
+                          }
+                        >
+                          字
+                        </span>
+                        <span className={styles.fontLabel}>{option.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <fieldset className={styles.fontField} aria-label="每页列数">
+                  <legend className={styles.label}>每页列数</legend>
+                  <div className={`${styles.sizeOptions} ${styles.columnOptions}`}>
+                    {COLUMN_COUNT_OPTIONS.map((option) => (
+                      <label
+                        key={option.value}
+                        className={columnCount === option.value ? styles.sizeOptionActive : styles.sizeOption}
+                      >
+                        <input
+                          type="radio"
+                          name="letter-column-count"
+                          className={styles.fontRadio}
+                          value={option.value}
+                          aria-label={`${option.label}·${option.hint}`}
+                          checked={columnCount === option.value}
+                          onChange={() => setColumnCount(option.value)}
+                        />
+                        <span className={styles.columnSample}>{option.label}</span>
+                        <span className={styles.fontLabel}>{option.hint}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </section>
+          </div>
         </aside>
-        <div className={styles.freeColumn}>
-          <FreeformRoom
-            onChange={handleEditorChange}
-            initialHtml={initialHtml}
-            bodyError={errors.body}
-            disabled={createMutation.isPending}
+        ) : null}
+        <div className={styles.previewStage} ref={previewStageRef}>
+          <LetterPaper
+            contentHtml={html}
+            contentText={text}
+            signature={signature}
+            createdAt={new Date().toISOString()}
+            toEmail={toEmail.trim().length > 0 ? toEmail.trim() : '尚未填写收件邮箱'}
             letterSize={letterSize}
             letterLayout={letterLayout}
             columnCount={columnCount}
             letterGap={letterGap}
             paperId={paperId}
+            size={paperSize}
+            attachments={attachments.map((item) => ({
+              id: item.id,
+              url: item.url,
+              name: item.name,
+              mimeType: '',
+              byteSize: 0,
+              width: 0,
+              height: 0,
+            }))}
           />
+          {submitError !== null ? (
+            <p className={styles.error} role="alert">
+              {submitError}
+            </p>
+          ) : null}
         </div>
+        </div>
+        <OverlayScrollbars scrollRef={previewSideBodyRef} hostRef={pageRef} label="侧栏滚动条" />
+        <OverlayScrollbars scrollRef={previewStageRef} hostRef={pageRef} label="预览滚动条" />
       </div>
 
-      <div className={styles.previewBody} hidden={mode !== 'preview'}>
-        <LetterPaper
-          contentHtml={html}
-          contentText={text}
-          signature={signature}
-          createdAt={new Date().toISOString()}
-          toEmail={toEmail.trim().length > 0 ? toEmail.trim() : '尚未填写收件邮箱'}
-          letterSize={letterSize}
-          letterLayout={letterLayout}
-          columnCount={columnCount}
-          letterGap={letterGap}
-          paperId={paperId}
-          size={paperSize}
-          attachments={attachments.map((item) => ({
-            id: item.id,
-            url: item.url,
-            name: item.name,
-            mimeType: '',
-            byteSize: 0,
-            width: 0,
-            height: 0,
-          }))}
-        />
-      </div>
     </div>
   );
 }
@@ -837,122 +1310,54 @@ function formatDraftTime(iso: string): string {
 }
 
 /**
- * 稿格写作区（窗口化写作视图）。
+ * 写作区（窗口化写作视图）：普通 Markdown 纯文本编辑。
  *
- * 宽度用 ResizeObserver 实测后作为 `freeSpan` 传下去：`fitFreeSheet` 只接受
- * 跨度作为输入，让它自己读 DOM 会形成「宽度 → 内容 → 宽度」的循环。
- * 格纹步长不在这里估算，而是由 LetterComposer 回传真值（onGridChange）——
- * 真实步进依赖实测字宽，页面侧算不出，两边各算一遍必然逐格漂移。
+ * 旧版是「稿格」：LetterComposer 按每行 N 个字逐字排版、自绘光标、铺格纹背景。
+ * 写作区现在只要流式编辑，正文是 Markdown 源文本（textarea 原生排版），
+ * 格式命令（加粗 / 斜体 / 下划线 / 列表 / 引用）直接改写 Markdown 记号，
+ * 预览时再由 markdownToHtml 转成服务端白名单内的 HTML。
+ * 纸张网格只保留在预览侧的 LetterPaper（分页信纸）。
  */
-const FALLBACK_SPAN = 900;
-
-interface FreeformRoomProps {
+interface WritingRoomProps {
   onChange: (payload: EditorChangePayload) => void;
+  onCharCount: (count: number) => void;
+  onAdapterReady: (adapter: EditorAdapter | null) => void;
+  onHistoryChange: (depth: { undo: number; redo: number }) => void;
   initialHtml: string | undefined;
   bodyError: string | undefined;
   disabled: boolean;
   letterSize: LetterSize;
-  letterLayout: LetterLayout;
-  columnCount: ColumnCount;
-  letterGap: number;
-  paperId: string;
+  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
 }
 
-function FreeformRoom({
+function WritingRoom({
   onChange,
+  onCharCount,
+  onAdapterReady,
+  onHistoryChange,
   initialHtml,
   bodyError,
   disabled,
   letterSize,
-  letterLayout,
-  columnCount,
-  letterGap,
-  paperId,
-}: FreeformRoomProps) {
-  const canvasRef = useRef<HTMLDivElement | null>(null);
-  const [span, setSpan] = useState(FALLBACK_SPAN);
-  const [grid, setGrid] = useState<{ pitch: number; charStep: number; cellLead: number } | null>(null);
-
-  useEffect(() => {
-    const node = canvasRef.current;
-    if (node === null) return;
-
-    const read = (): void => {
-      const style = window.getComputedStyle(node);
-      // 竖排：书写轴是高度；横排：宽度。两种模式都只量书写轴。
-      const vertical = letterLayout === 'vertical';
-      const padStart = Number.parseFloat(vertical ? style.paddingTop : style.paddingLeft) || 0;
-      const padEnd = Number.parseFloat(vertical ? style.paddingBottom : style.paddingRight) || 0;
-      const raw = vertical ? node.clientHeight : node.clientWidth;
-      const next = Math.max(120, Math.round(raw - padStart - padEnd));
-      setSpan((prev) => (prev === next ? prev : next));
-    };
-
-    read();
-    const observer = new ResizeObserver(read);
-    observer.observe(node);
-    window.addEventListener('resize', read);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', read);
-    };
-  }, [letterLayout]);
-
-  const handleGridChange = useCallback(
-    (next: { pitch: number; charStep: number; cellLead: number }) => {
-      setGrid((prev) =>
-        prev !== null &&
-        prev.pitch === next.pitch &&
-        prev.charStep === next.charStep &&
-        prev.cellLead === next.cellLead
-          ? prev
-          : next,
-      );
-    },
-    [],
-  );
-
+  textareaRef,
+}: WritingRoomProps) {
+  // 字号沿用预览侧栏的「字号」设置，行高取 1.8 倍正文大小（可读的写作排版）
+  const fontSize = Math.max(14, Math.min(36, letterSize || 19));
   return (
-    <div
-      ref={canvasRef}
-      className={styles.freeCanvas}
-      data-pattern={grid === null ? 'blank' : paperPatternOf(paperId)}
-      data-layout={letterLayout}
-      style={
-        grid === null
-          ? undefined
-          : ({
-              '--rule-pitch': `${grid.pitch}px`,
-              '--char-step': `${grid.charStep}px`,
-              '--cell-lead': `${grid.cellLead}px`,
-            } as React.CSSProperties)
-      }
-    >
-      <div className={styles.freePaper}>
-        <LetterComposer
-          onChange={onChange}
-          initialHtml={initialHtml}
-          bodyError={bodyError}
-          disabled={disabled}
-          letterSize={letterSize}
-          letterLayout={letterLayout}
-          columnCount={columnCount}
-          letterGap={letterGap}
-          paperId={paperId}
-          freeform
-          compact
-          freeSpan={span}
-          scrollContainer={canvasRef}
-          onGridChange={handleGridChange}
-        />
-      </div>
+    <div className={styles.freeCanvas} data-pattern="blank">
+      <MarkdownEditor
+        initialHtml={initialHtml}
+        onChange={onChange}
+        bodyError={bodyError}
+        disabled={disabled}
+        fontSize={fontSize}
+        lineHeight={1.8}
+        hideToolbar
+        onAdapterReady={onAdapterReady}
+        onHistoryChange={onHistoryChange}
+        onCharCount={onCharCount}
+        textareaRef={textareaRef}
+      />
     </div>
   );
-}
-
-/** 从纸面 id 取界栏图案（纸色与框型在稿格里不参与）。 */
-function paperPatternOf(paperId: string): string {
-  const parts = paperId.split('-');
-  const pattern = parts[parts.length - 1];
-  return pattern === 'grid' || pattern === 'dot' || pattern === 'blank' ? pattern : 'ruled';
 }
