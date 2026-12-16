@@ -9,6 +9,7 @@ import { RouterProvider } from 'react-router-dom';
 import './styles/tokens.css';
 import './styles/reset.css';
 import './styles/global.css';
+import './styles/notes-theme.css';
 
 import { queryClient } from './lib/query-client';
 import { router } from './routes';

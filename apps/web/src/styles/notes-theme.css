@@ -1,0 +1,199 @@
+/* notes-theme.css —— macOS 26 备忘录风格令牌（仅写信页消费）
+ *
+ * 前缀 --notes-*；:root 为浅色默认，html[data-theme="dark"] 覆盖。
+ * 不触碰 tokens.css 的旧变量名与语义，其余页面不受影响。
+ * 颜色只在此文件出现，组件样式一律通过 var(--notes-*) 引用。
+ *
+ * 强调色取参考截图：橙黄选中色系（无系统蓝）。
+ * 选中文件夹 / 主操作：浅 #F6BC00 → 按下 #D99A00；主按钮文字深色 #1C1C1E（对比 ~15:1）。
+ * 焦点环：浅色 #B07800、暗色 #F2C230（均 ≥ 3:1）。
+ */
+:root {
+  /* 表面 */
+  --notes-sidebar-bg: #f5f7fb;
+  --notes-sidebar-border: rgba(0, 0, 0, 0.1);
+  --notes-sidebar-ink: #3c4257;
+  --notes-list-bg: #f6f6f7;
+  --notes-card-bg: #ffffff;
+  --notes-card-hover-bg: #fafafa;
+  --notes-selected-card-bg: #ffffff;
+  --notes-card-shadow: none;
+  --notes-selected-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  --notes-paper-bg: #ffffff;
+
+  /* 备忘录照搬：白底三栏 + 浅黄选中文件夹 + 灰色便签卡 + 胶囊工具条投影 */
+  --notes-folder-row-bg: rgba(249, 212, 58, 0.32);
+  --notes-folder-row-ink: #b8860b;
+  --notes-count-pill-bg: rgba(0, 0, 0, 0.07);
+  --notes-note-selected-bg: #d8d8d8;
+  --notes-toolbar-shadow: 0 1px 4px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.03);
+
+  /* 文字 */
+  --notes-ink: #1d1d1f;
+  --notes-ink-secondary: #5c5c61;
+  --notes-ink-tertiary: #6b6b70;
+  --notes-ink-faint: #6b6b70;
+
+  /* 线条与强调（橙黄，无蓝） */
+  --notes-hairline: rgba(0, 0, 0, 0.1);
+  --notes-accent: #f6bc00;
+  --notes-accent-hover: #e8ac00;
+  --notes-accent-pressed: #d99a00;
+  --notes-on-accent: #1c1c1e;
+  --notes-accent-soft: rgba(246, 188, 0, 0.18);
+  --notes-accent-ink: #7a5a00;
+  --notes-focus-ring: #b07800;
+  --notes-danger: #c5221f;
+
+  /* 扁平化表面：去掉渐变 / 毛玻璃 / 阴影后的实色与边框 */
+  --notes-nav-bg: #f1f4f9;
+  --notes-nav-collapsed-bg: #eef2f8;
+  --notes-row-hover-bg: #e9edf5;
+  --notes-list-card-bg: #ffffff;
+  --notes-list-card-border: #e3e3e5;
+  --notes-toolbar-bg: #ffffff;
+  --notes-toolbar-hover: #f4f4f5;
+  --notes-toolbar-pressed: #ececee;
+  --notes-meta-bg: #f7f7f8;
+  --notes-statusbar-bg: #f7f7f8;
+  --notes-statusbar-ink: #5c5c61;
+  --notes-statusbar-border: rgba(0, 0, 0, 0.1);
+
+  /* 文件夹选中行（系统黄） */
+  --notes-folder-active-bg: linear-gradient(180deg, #ffe24d 0%, #f6bc00 100%);
+  --notes-folder-active-ink: #1c1c1e;
+
+  /* 胶囊材料（工具条 / 信头字段） */
+  --notes-capsule-bg: rgba(255, 255, 255, 0.72);
+  --notes-capsule-border: rgba(0, 0, 0, 0.1);
+  --notes-capsule-hover: rgba(255, 255, 255, 0.92);
+  --notes-capsule-pressed: rgba(255, 255, 255, 0.98);
+  --notes-capsule-active: #ffffff;
+  --notes-capsule-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 6px 18px rgba(0, 0, 0, 0.08);
+
+  /* 浮层（格式菜单） */
+  --notes-popover-bg: rgba(255, 255, 255, 0.96);
+  --notes-popover-border: rgba(0, 0, 0, 0.08);
+  --notes-popover-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+
+  /* 滚动条 */
+  --notes-scrollbar: rgba(0, 0, 0, 0.12);
+
+  /* 动效 */
+  --notes-ease-press: cubic-bezier(0.2, 0, 0, 1);
+  --notes-ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --notes-dur-fast: 120ms;
+  --notes-dur-pop: 160ms;
+
+  /* 尺寸（桌面壳最小宽约 960px） */
+  --notes-sidebar-w: 176px;
+  --notes-list-w: 232px;
+  --notes-list-w-mid: 212px;
+  --notes-column-max: 680px;
+  --notes-column-pad: 48px;
+  --notes-popover-w: 280px;
+
+  /* 层级 */
+  --notes-z-toolbar: 20;
+  --notes-z-sidebar: 30;
+  --notes-z-send: 40;
+  --notes-z-popover: 60;
+
+  /* 写作态稿格沿用旧 --write-* 的消费点：在这里收到 notes 语义，墨色随明暗 */
+  --write-ink: var(--notes-ink);
+  --write-canvas: var(--notes-paper-bg);
+  --write-rule: color-mix(in srgb, var(--notes-ink) 10%, transparent);
+  --write-rule-strong: color-mix(in srgb, var(--notes-ink) 16%, transparent);
+  --write-pad-inline: var(--notes-column-pad);
+  --write-pad-block: 24px;
+}
+
+html[data-theme='dark'] {
+  --notes-sidebar-bg: rgba(38, 42, 48, 0.62);
+  --notes-sidebar-border: rgba(255, 255, 255, 0.1);
+  --notes-sidebar-ink: #d4d6db;
+  --notes-list-bg: #1c1c1e;
+  --notes-card-bg: #2c2c2e;
+  --notes-card-hover-bg: #3a3a3d;
+  --notes-selected-card-bg: #363638;
+  --notes-card-shadow: none;
+  --notes-selected-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --notes-paper-bg: #1f1f21;
+
+  --notes-folder-row-bg: rgba(249, 212, 58, 0.2);
+  --notes-folder-row-ink: #f2c230;
+  --notes-count-pill-bg: rgba(255, 255, 255, 0.12);
+  --notes-note-selected-bg: #3a3a3d;
+  --notes-toolbar-shadow: 0 1px 4px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(255, 255, 255, 0.04);
+
+  --notes-ink: #f5f5f7;
+  --notes-ink-secondary: #b8b8bd;
+  --notes-ink-tertiary: #9a9aa0;
+  --notes-ink-faint: #86868b;
+
+  --notes-hairline: rgba(255, 255, 255, 0.1);
+  --notes-accent: #f2c230;
+  --notes-accent-hover: #f8d04e;
+  --notes-accent-pressed: #d9a81a;
+  --notes-on-accent: #1c1c1e;
+  --notes-accent-soft: rgba(242, 194, 48, 0.2);
+  --notes-accent-ink: #f2c230;
+  --notes-focus-ring: #f2c230;
+  --notes-danger: #ff6961;
+
+  --notes-nav-bg: #26292e;
+  --notes-nav-collapsed-bg: #22252a;
+  --notes-row-hover-bg: #33363c;
+  --notes-list-card-bg: #2c2c2e;
+  --notes-list-card-border: #3a3a3d;
+  --notes-toolbar-bg: #26262a;
+  --notes-toolbar-hover: #34343a;
+  --notes-toolbar-pressed: #404046;
+  --notes-meta-bg: #2a2a2d;
+  --notes-statusbar-bg: #232326;
+  --notes-statusbar-ink: #b8b8bd;
+  --notes-statusbar-border: rgba(255, 255, 255, 0.1);
+
+  --notes-folder-active-bg: linear-gradient(180deg, #f7c93a 0%, #d99a00 100%);
+  --notes-folder-active-ink: #1c1c1e;
+
+  --notes-capsule-bg: rgba(38, 38, 42, 0.72);
+  --notes-capsule-border: rgba(255, 255, 255, 0.1);
+  --notes-capsule-hover: rgba(56, 56, 60, 0.88);
+  --notes-capsule-pressed: rgba(68, 68, 72, 0.95);
+  --notes-capsule-active: #2c2c2e;
+  --notes-capsule-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.35);
+
+  --notes-popover-bg: rgba(40, 40, 44, 0.96);
+  --notes-popover-border: rgba(255, 255, 255, 0.1);
+  --notes-popover-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+
+  --notes-scrollbar: rgba(255, 255, 255, 0.14);
+}
+
+/* 动效归零：变量归零 + 后代兜底（global.css 已有全局规则，这里对 notes 页再兜一层）。 */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --notes-dur-fast: 0ms;
+    --notes-dur-pop: 0ms;
+  }
+
+  [data-notes-page] *,
+  [data-notes-page] *::before,
+  [data-notes-page] *::after {
+    animation-duration: 0ms;
+    animation-iteration-count: 1;
+    transition-duration: 0ms;
+  }
+}
+
+/* 写信页作用域：旧 tokens.css 的 --accent* 为紫檀，本页在 .page 节点上收口到
+ * 橙黄强调（浅/暗由 --notes-* 自动跟随）；其他页面不匹配 [data-notes-page]。 */
+[data-notes-page] {
+  --accent: var(--notes-accent);
+  --accent-hover: var(--notes-accent-hover);
+  --accent-active: var(--notes-accent-pressed);
+  --accent-soft: var(--notes-accent-soft);
+  --accent-ink: var(--notes-on-accent);
+  --focus-ring: var(--notes-focus-ring);
+}
