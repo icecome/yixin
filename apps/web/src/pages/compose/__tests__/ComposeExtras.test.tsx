@@ -14,6 +14,9 @@ import {
 } from '../../../features/letter-font/use-letter-size';
 import { useSessionStore } from '../../../features/session/session-store';
 import { jsonResponse, renderWithProviders } from '../../../test-utils/render-with-providers';
+import { WindowLayer } from '../../../components/DesktopShell/WindowLayer';
+import { resetWindowActions } from '../../../features/desktop/window-actions';
+import { useWindowStore } from '../../../features/desktop/window-store';
 
 const DRAFT_KEY = 'yixin-draft:anonymous';
 
@@ -58,6 +61,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  resetWindowActions();
+  useWindowStore.setState({ windows: {}, activeId: null, nextZ: 1 });
   window.localStorage.clear();
   logout();
 });
@@ -83,23 +88,27 @@ describe('写信页 · 落款', () => {
 });
 
 describe('写信页 · 标题（选填）', () => {
-  it('标题在侧栏「信件信息」里录入，不在信纸编辑器里', () => {
+  it('标题在预览页「信件信息」面板录入，写作态不重复渲染', () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    // 侧栏默认停在草稿箱，标题属于「信件信息」栏：先切过去
-    fireEvent.click(screen.getByRole('tab', { name: '信件信息' }));
+    // 写作态不出现可访问的标题字段：旧侧栏底部那组已移除，
+    // 预览页「信件信息」的 #preview-letter-title 在 hidden 容器里，不进可访问树
+    expect(screen.queryByLabelText('标题（选填）')).toBeNull();
+    // 写作态下预览面板仍在 DOM 里（hidden 切换），唯一标题输入是 #preview-letter-title
+    const titleInput = document.querySelector('#preview-letter-title');
+    expect(titleInput).not.toBeNull();
+    expect(titleInput?.closest('[hidden]')).not.toBeNull();
+    expect(document.querySelectorAll('#letter-title').length).toBe(0);
 
-    const input = screen.getByLabelText('标题（选填）') as HTMLInputElement;
+    fireEvent.click(screen.getByRole('tab', { name: '预览' }));
+    const input = screen.getByLabelText('标题') as HTMLInputElement;
+    expect(input.id).toBe('preview-letter-title');
     expect(input.getAttribute('maxLength')).toBe('100');
     expect(input.getAttribute('placeholder')).toBe('给这封信起个名字（选填）');
-    // 所在面板必须是当前可见的那一栏
-    const panel = input.closest('[role="tabpanel"]');
-    expect(panel?.getAttribute('id')).toBe('side-panel-info');
-    expect(panel?.hasAttribute('hidden')).toBe(false);
-    expect(screen.getByText('仅用于信箱与回信识别，不会印在信纸上。')).toBeTruthy();
-    // 编辑器内不再有标题输入：页面上的 #letter-title 就是侧栏这一个
-    expect(document.querySelectorAll('#letter-title').length).toBe(1);
+    // 预览左侧面板（信件信息）里的唯一标题输入
+    expect(document.querySelectorAll('#preview-letter-title').length).toBe(1);
+    expect(document.querySelectorAll('#letter-title').length).toBe(0);
 
     fireEvent.change(input, { target: { value: '给阿重的信' } });
     expect(input.value).toBe('给阿重的信');
@@ -109,7 +118,8 @@ describe('写信页 · 标题（选填）', () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    const input = screen.getByLabelText('标题（选填）') as HTMLInputElement;
+    fireEvent.click(screen.getByRole('tab', { name: '预览' }));
+    const input = screen.getByLabelText('标题') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '给阿重的信' } });
     fireEvent.change(screen.getByLabelText(/^收件邮箱/), { target: { value: 'bob@chisu.test' } });
 
@@ -123,7 +133,7 @@ describe('写信页 · 标题（选填）', () => {
     );
   });
 
-  it('提交 payload 带侧栏填写的标题', async () => {
+  it('提交 payload 带预览侧栏填写的标题', async () => {
     logout();
     const fetchMock = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
@@ -132,10 +142,11 @@ describe('写信页 · 标题（选填）', () => {
     vi.stubGlobal('fetch', fetchMock);
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    fireEvent.change(screen.getByLabelText('标题（选填）'), { target: { value: '给阿重的信' } });
+    fireEvent.input(screen.getByRole('textbox', { name: '信件正文' }), { target: { value: '见字如面' } });
+    fireEvent.click(screen.getByRole('tab', { name: '预览' }));
+    fireEvent.change(screen.getByLabelText('标题'), { target: { value: '给阿重的信' } });
     fireEvent.change(screen.getByLabelText(/^收件邮箱/), { target: { value: 'bob@chisu.test' } });
     fireEvent.change(screen.getByLabelText(/^联系邮箱/), { target: { value: 'guest@example.net' } });
-    fireEvent.input(screen.getByRole('textbox', { name: '信件正文' }), { target: { value: '见字如面' } });
     fireEvent.click(screen.getByRole('button', { name: '寄出这封信' }));
 
     await waitFor(() => {
@@ -167,7 +178,9 @@ describe('写信页 · 匿名邮箱开关', () => {
     fireEvent.click(toggle);
 
     expect(screen.queryByLabelText(/^联系邮箱/)).toBeNull();
-    expect(screen.getByText('完全匿名发信')).toBeTruthy();
+    // 关闭「提供联系邮箱」后只是不再收集联系邮箱；发件身份由落款决定。
+    expect(screen.getByLabelText(/^落款/)).toBeTruthy();
+    expect(screen.queryByText('完全匿名发信')).toBeNull();
   });
 
   it('开启但联系邮箱为空时提交被拦下', async () => {
@@ -175,6 +188,7 @@ describe('写信页 · 匿名邮箱开关', () => {
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
     fireEvent.change(screen.getByLabelText(/^收件邮箱/), { target: { value: 'bob@chisu.test' } });
+    fireEvent.click(screen.getByRole('tab', { name: '预览' }));
     fireEvent.click(screen.getByRole('button', { name: '寄出这封信' }));
 
     await waitFor(() => {
@@ -219,7 +233,7 @@ describe('写信页 · 草稿', () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    expect(screen.getByRole('status').textContent).toContain('尚未开始保存');
+    expect(screen.getByRole('status').textContent).toContain('就绪');
     expect(screen.queryByText(/发现 .* 的草稿/)).toBeNull();
   });
 
@@ -457,12 +471,13 @@ describe('写信页 · 每页列数', () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
+    // 排版控件在预览态面板：先切预览再改（预览侧栏已不分 tab，两组控件同屏排列）
+    fireEvent.click(screen.getByRole('tab', { name: '预览' }));
     fireEvent.click(screen.getByLabelText('竖排'));
     fireEvent.click(screen.getByLabelText('10 列·细密'));
 
     await waitFor(() => expect(document.documentElement.getAttribute('data-column-count')).toBe('10'));
     expect(window.localStorage.getItem('yixin-column-count')).toBe('10');
-    expect(screen.getByText(/10 列 · 每列 [0-9]+ 字/)).toBeTruthy();
   });
 });
 
@@ -474,64 +489,78 @@ describe('写信页 · 字数口径', () => {
     const input = screen.getByRole('textbox', { name: '信件正文' }) as HTMLTextAreaElement;
     fireEvent.input(input, { target: { value: '🙂好' } });
 
-    expect(screen.getByText('2 字')).toBeTruthy();
+    // 底部状态栏显示当前字数（写作区唯一计数，侧栏/列表不再重复）
+    expect(screen.getByRole('status').textContent).toContain('2 字');
   });
 });
 
-describe('写信页 · 左侧栏三栏切换', () => {
-  it('默认停在草稿箱：三个标签都渲染，只有草稿箱面板可见', () => {
+describe('写信页 · 写作态三栏与预览侧栏', () => {
+  it('写作态三栏：收件人文件夹栏常驻，不出现旧三 tab 面板', () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    // 按 tablist 容器限定：页面上还有「写作 / 预览」这组 tab，
-    // 全局查询的顺序会随 DOM 分块变化，不能作为判据。
-    const sideTabs = screen.getByRole('tablist', { name: '侧栏' });
-    const labels = Array.from(sideTabs.querySelectorAll('[role="tab"]')).map((node) => node.textContent);
-    expect(labels).toEqual(['草稿箱', '信件信息', '排版']);
-
-    const selected = sideTabs.querySelector('[role="tab"][aria-selected="true"]');
-    expect(selected?.textContent).toBe('草稿箱');
-
-    const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
-    const visible = panels.filter((node) => !node.hasAttribute('hidden'));
-    expect(visible).toHaveLength(1);
-    expect(visible[0].getAttribute('id')).toBe('side-panel-draft');
+    // 写作态：收件人文件夹栏与信件列表都在，旧「草稿箱 / 信件信息 / 排版」三 tab 不再渲染
+    expect(screen.getByRole('complementary', { name: '收件人文件夹' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: '信件列表' })).toBeTruthy();
+    // 左栏可折叠
+    expect(screen.getByRole('button', { name: '收起收件人文件夹' })).toBeTruthy();
+    expect(screen.queryByRole('tablist', { name: '侧栏' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: '排版' })).toBeNull();
+    // 排版控件只在预览左侧面板里（写作态隐藏，不参与可访问树）
+    expect(screen.queryByRole('combobox', { name: '正文字体' })).toBeNull();
     expect(screen.getByRole('status')).toBeTruthy();
   });
 
-  it('切到信件信息后该栏可见、其余两栏隐藏', () => {
+  it('预览侧栏「信件信息」与「排版」两组控件同屏排列，栏内没有 tab 按钮', () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    fireEvent.click(screen.getByRole('tab', { name: '信件信息' }));
+    fireEvent.click(screen.getByRole('tab', { name: '预览' }));
 
-    const visible = Array.from(document.querySelectorAll('[role="tabpanel"]'))
-      .filter((node) => !node.hasAttribute('hidden'));
-    expect(visible).toHaveLength(1);
-    expect(visible[0].getAttribute('id')).toBe('side-panel-info');
+    const info = document.getElementById('side-panel-info') as HTMLElement;
+    const layout = document.getElementById('side-panel-layout') as HTMLElement;
+    expect(info.getAttribute('aria-label')).toBe('信件信息');
+    expect(layout.getAttribute('aria-label')).toBe('排版');
+    expect(info.hasAttribute('hidden')).toBe(false);
+    expect(layout.hasAttribute('hidden')).toBe(false);
+    // 三栏区内没有 tablist / tab 按钮
+    expect(screen.queryByRole('tablist', { name: '预览侧栏' })).toBeNull();
+    expect(info.querySelectorAll('button')).toHaveLength(0);
+    expect(layout.querySelectorAll('button')).toHaveLength(0);
+    expect(screen.getByLabelText('落款')).toBeTruthy();
+    expect(screen.getByLabelText('横排')).toBeTruthy();
+    expect(screen.getByLabelText('正文字体')).toBeTruthy();
+  });
+
+  it('预览侧栏可折叠，折叠后收起控件、再展开恢复', () => {
+    logout();
+    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+    fireEvent.click(screen.getByRole('tab', { name: '预览' }));
+
+    const collapse = screen.getByRole('button', { name: '收起面板' });
+    expect(collapse.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(collapse);
+
+    // 无窗口壳兜底条：折叠后「展开面板」按钮仍在页内兜底条里
+    expect(screen.getByRole('button', { name: '展开面板' })).toBeTruthy();
+    expect(document.getElementById('side-panel-info')).toBeNull();
+    expect(screen.queryByLabelText('落款')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '展开面板' }));
+    expect(document.getElementById('side-panel-info')).toBeTruthy();
     expect(screen.getByLabelText('落款')).toBeTruthy();
   });
 
-  it('切到排版后样式控件可见、信件信息隐藏', () => {
+  it('寄出按钮只在预览态：写作态不渲染，预览态渲染且可点击', () => {
     logout();
     renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
 
-    fireEvent.click(screen.getByRole('tab', { name: '排版' }));
-
-    const visible = Array.from(document.querySelectorAll('[role="tabpanel"]'))
-      .filter((node) => !node.hasAttribute('hidden'));
-    expect(visible[0].getAttribute('id')).toBe('side-panel-layout');
-    expect(screen.getByLabelText('横排')).toBeTruthy();
-  });
-
-  it('寄出按钮常驻底部，与当前停在哪一栏无关', () => {
-    logout();
-    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
-
-    for (const label of ['草稿箱', '信件信息', '排版']) {
-      fireEvent.click(screen.getByRole('tab', { name: label }));
-      expect(screen.getByRole('button', { name: '寄出这封信' })).toBeTruthy();
-    }
+    // 写作态：编辑区没有寄出按钮（用户要求移到预览页）
+    expect(screen.queryByRole('button', { name: '寄出这封信' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: '预览' }));
+    expect(screen.getByRole('button', { name: '寄出这封信' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: '写作' }));
+    expect(screen.queryByRole('button', { name: '寄出这封信' })).toBeNull();
   });
 });
 
@@ -543,9 +572,9 @@ describe('写信页 · 预览', () => {
     expect(screen.queryByRole('tab', { name: '预览' })).not.toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: '预览' }));
 
-    // 写作区用 hidden 隐藏而非卸载：DOM 仍在，但不可见
-    const signatureInput = screen.getByLabelText('落款') as HTMLInputElement;
-    expect(signatureInput.closest('[hidden]')).not.toBeNull();
+    // 写作区用 hidden 隐藏而非卸载：正文编辑器仍在 DOM 里但不可见
+    const bodyInput = screen.getByRole('textbox', { name: '信件正文', hidden: true }) as HTMLTextAreaElement;
+    expect(bodyInput.closest('[hidden]')).not.toBeNull();
     // 信纸出现：页脚「寄往」是最后一页的固定内容
     expect(screen.getByText(/寄往 尚未填写收件邮箱/)).toBeTruthy();
   });
@@ -575,5 +604,140 @@ describe('写信页 · 预览', () => {
     fireEvent.click(screen.getByRole('tab', { name: '预览' }));
 
     expect(screen.getByText('一位路人')).toBeTruthy();
+  });
+});
+
+/** 把 WindowLayer 与 ComposePage 一起挂起来：页面注册动作，标题栏承接。 */
+function renderHosted(): ReturnType<typeof renderWithProviders> {
+  return renderWithProviders(
+    [
+      {
+        path: '/compose',
+        element: (
+          <WindowLayer>{(windowId) => (windowId === 'compose' ? <ComposePage /> : null)}</WindowLayer>
+        ),
+      },
+    ],
+    '/compose',
+  );
+}
+
+describe('写信页 · 标题栏工具条与信头语义', () => {
+  it('标题栏工具条：写作态只露一个「格式」按钮，点开后 8 个格式命令齐全；新建便签与左栏折叠在场', async () => {
+    logout();
+    renderHosted();
+    await screen.findByRole('tablist', { name: '编辑模式' });
+
+    // 顶栏默认只露一个「格式」按钮；8 个命令收在弹出面板里，打开前不在 DOM 中
+    const trigger = await screen.findByRole('button', { name: '格式' });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('group', { name: '文字格式' })).toBeNull();
+
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const group = screen.getByRole('group', { name: '文字格式' });
+    const labels = Array.from(group.querySelectorAll('button')).map((node) => node.getAttribute('aria-label'));
+    expect(labels).toEqual(['加粗', '斜体', '下划线', '项目符号', '编号列表', '引用', '撤销', '重做']);
+
+    // 点一个格式命令后菜单收起
+    fireEvent.click(screen.getByRole('button', { name: '加粗' }));
+    expect(screen.queryByRole('group', { name: '文字格式' })).toBeNull();
+
+    expect(screen.getByRole('button', { name: '新建便签' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '收起收件人文件夹' })).toBeTruthy();
+    // 旧格式浮层触发按钮已移除（现在的「格式」是唯一入口，名称不再是「格式 ⌄」）
+    expect(screen.getAllByRole('button', { name: '格式' })).toHaveLength(1);
+    // 三栏（form）内除了草稿卡 / 文件夹卡这两个列表项按钮与自绘顶栏，
+    // 不再有任何操作按钮。弹出面板在 DOM 中已收起。
+    const form = document.querySelector('[data-notes-page] form') as HTMLFormElement;
+    const titleBarActions = document.querySelector('[class*="windowActions"]');
+    // 编辑区顶部标题条：新建 → 格式 → 写作 / 预览（是这一条，不是窗口标题栏）
+    const editorTop = form.querySelector('[data-compose-topbar]') as HTMLElement;
+    expect(editorTop).not.toBeNull();
+    expect(editorTop.querySelector('button[aria-label="新建便签"]')).toBeTruthy();
+    expect(editorTop.querySelector('button[aria-label="格式"]')).toBeTruthy();
+    expect(editorTop.querySelector('[role="tablist"]')).toBeTruthy();
+    const insideColumns = Array.from(form.querySelectorAll('button')).filter(
+      (node) =>
+        (titleBarActions === null || !titleBarActions.contains(node)) &&
+        !editorTop.contains(node),
+    );
+    // 编辑器自带的格式导轨 .toolbar（稿格里已隐藏）不是页面按钮，测试环境不跑 CSS 布局，
+    // 但它在 DOM 里仍然是 toolbar 角色；这里只看非格式、非列表卡的其它按钮
+    // 左栏卡片里的折叠按钮（aside.navSide）按设计要求放在卡片内，不算三栏内容按钮
+    const navSide = form.querySelector('aside[aria-label="收件人文件夹"]') as HTMLElement;
+    const nonCard = insideColumns.filter(
+      (node) =>
+        node.closest('li') === null &&
+        node.closest('[role="toolbar"]') === null &&
+        (navSide === null || !navSide.contains(node)),
+    );
+    expect(nonCard).toEqual([]);
+  });
+
+  it('给格式菜单：Esc 关闭并把焦点还给触发按钮', async () => {
+    logout();
+    renderHosted();
+    await screen.findByRole('tablist', { name: '编辑模式' });
+    const trigger = await screen.findByRole('button', { name: '格式' });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('group', { name: '文字格式' })).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: '文字格式' })).toBeNull();
+    // 标题栏里的动作节点是惰性读出、每次重渲染被整组替换；Esc 把焦点还给那个
+    // 「当前在 DOM 里的」格式按钮（实现里在下一帧找当前节点再 focus）。
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: '格式' }));
+    });
+  });
+
+  it('写作态不再渲染信头字段卡；落款在预览「信件信息」里可填', () => {
+    logout();
+    renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+
+    expect(screen.queryByRole('group', { name: '信头信息' })).toBeNull();
+    expect(screen.queryByLabelText('落款署名')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: '预览' }));
+    const signatureInput = screen.getByLabelText('落款') as HTMLInputElement;
+    fireEvent.change(signatureInput, { target: { value: '阿黎' } });
+    expect(signatureInput.value).toBe('阿黎');
+  });
+
+  it('窄屏（<820）隐藏侧栏后仍可从便签列表顶部编辑标题与恢复草稿，且 #letter-title 不重复', () => {
+    logout();
+    window.localStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify({
+        version: 1,
+        title: '旧标题',
+        toEmail: '',
+        contactEmail: '',
+        signature: '',
+        text: '旧正文',
+        html: '<p>旧正文</p>',
+        savedAt: '2026-12-14T08:00:00.000Z',
+      }),
+    );
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      renderWithProviders([{ path: '/compose', element: <ComposePage /> }], '/compose');
+      expect(document.querySelectorAll('#letter-title')).toHaveLength(1);
+      expect(screen.getByLabelText('标题（选填）')).toBeTruthy();
+      // 待恢复草稿的恢复入口在窄屏下同样可达
+      expect(screen.getByRole('button', { name: '恢复' })).toBeTruthy();
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });
