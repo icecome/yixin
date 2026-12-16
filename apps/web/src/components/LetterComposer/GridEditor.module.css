@@ -210,38 +210,6 @@
   pointer-events: none;
 }
 
-/* 闪烁方框：尺寸 / 位置由 caretBoxOf 按正方形字格下发（charStep × charStep），
- * 完整覆盖一个字符格，在行 / 列内居中且不贴界栏线。box-sizing 保证边框不撑大方框。
- * 配色跟随纸张 --rule-color（朱砂 / 墨 / 靛青），而非主题 purple accent：
- *   实态 = 深框 + 淡色填充   虚态 = 浅粉框 + 更淡填充
- * 参考图的「深红 ↔ 浅粉」两态闪烁，用 step-end 硬切、无渐隐。 */
-.caret {
-  position: absolute;
-  box-sizing: border-box;
-  /* 2px：与界栏线同宽。1.5px 在 DPR=1 下会被舍入成 1 或 2px，
-   * 闪烁两态之间框边粗细会跳变，视觉上是「光标在抖」。 */
-  border: 2px solid var(--rule-color);
-  background: color-mix(in srgb, var(--rule-color) 14%, transparent);
-  pointer-events: none;
-  animation: caret-blink 1.06s step-end infinite;
-}
-
-.caret[data-disabled='true'] {
-  display: none;
-}
-
-@keyframes caret-blink {
-  0%,
-  100% {
-    border-color: var(--rule-color);
-    background: color-mix(in srgb, var(--rule-color) 14%, transparent);
-  }
-  50% {
-    border-color: color-mix(in srgb, var(--rule-color) 32%, transparent);
-    background: color-mix(in srgb, var(--rule-color) 6%, transparent);
-  }
-}
-
 /* 占位文字：与首字格对齐，而不是贴 .grid 左上角。
  *
  * .grid 的原点在首字格的左缘之外——首字偏移写在 .row 的 padding-left
@@ -267,8 +235,9 @@
   text-orientation: mixed;
 }
 
-/* 隐藏输入层：承接打字、输入法、粘贴与键盘导航，本身不可见也不可点，
- * 指针事件由网格层换算成文本偏移后再把焦点交过来。 */
+/* 输入层：承接打字、输入法、粘贴与键盘导航；文字透明（由网格层绘制），
+ * 原生光标按 --rule-color 显示，不再画自绘方块光标。
+ * 局限：原生 caret 位置由 textarea 自己的排版决定，换行未必与网格逐字对齐。 */
 .input {
   position: absolute;
   inset: 0;
@@ -279,7 +248,6 @@
   border: 0;
   outline: none;
   resize: none;
-  opacity: 0;
   color: transparent;
   background: transparent;
   font: inherit;
@@ -287,13 +255,5 @@
   overflow: hidden;
   white-space: pre-wrap;
   word-break: break-all;
-  caret-color: transparent;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .caret {
-    animation: none;
-    border-color: var(--rule-color);
-    background: color-mix(in srgb, var(--rule-color) 14%, transparent);
-  }
+  caret-color: var(--rule-color);
 }

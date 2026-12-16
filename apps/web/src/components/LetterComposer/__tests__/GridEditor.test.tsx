@@ -119,62 +119,36 @@ describe('GridEditor 连续文本流渲染', () => {
     expect(grid.style.height).toBe('325px');
   });
 
-  it('光标方框按字号缩放，横排落在行盒内墨迹中心、不贴行线', () => {
-    // jsdom 读不到 font-size（CSS 变量未定义），fontSize 退回 cell = 25：
-    // side 先算 round(25×1.12 + 2) = 30，再被字格钳到 min(30, cell 25) = 25，
-    // half = 12.5。钳制是必要的：side 超过字格时会压到相邻格上。
-    // left = lead + advance/2 − half = 3 + 9.5 − 12.5 = 0
-    // top  = pitch/2 + 25×0.03 − half = 20 + 0.75 − 12.5 = 8.25
+  it('不再渲染自绘方块光标，由 textarea 原生光标接管（横排）', () => {
     const { container } = render(<GridEditor {...makeProps({ doc: createDoc('甲乙') })} />);
-    const caret = container.querySelector('[class*="caret"]') as HTMLElement;
-    expect(caret).not.toBeNull();
-    expect(caret.style.left).toBe('0px');
-    expect(caret.style.top).toBe('8.25px');
-    expect(caret.style.width).toBe('25px');
-    expect(caret.style.height).toBe('25px');
-    expect(caret.style.width).toBe(caret.style.height);
+    expect(container.querySelector('[class*="caret"]')).toBeNull();
+    const input = container.querySelector('textarea') as HTMLTextAreaElement;
+    expect(input).not.toBeNull();
   });
 
-  it('光标竖排用 right 定位，正方形且在列内水平居中', () => {
-    // 竖排交叉轴不加下沉量：right = pitch/2 − half = 20 − 12.5 = 7.5
-    // 书写轴（竖向）中心 = lead + advance/2 − half = 3 + 9.5 − 12.5 = 0
+  it('不再渲染自绘方块光标（竖排）', () => {
     const { container } = render(
       <GridEditor {...makeProps({ doc: createDoc('甲乙'), vertical: true })} />,
     );
-    const caret = container.querySelector('[class*="caret"]') as HTMLElement;
-    expect(caret).not.toBeNull();
-    expect(caret.style.right).toBe('7.5px');
-    expect(caret.style.top).toBe('0px');
-    expect(caret.style.width).toBe('25px');
-    expect(caret.style.height).toBe('25px');
-    expect(caret.style.width).toBe(caret.style.height);
+    expect(container.querySelector('[class*="caret"]')).toBeNull();
   });
 
-  it('每行填满后光标落到下一行首字，不压到框线外', () => {
-    // perLine = 4，正好输入 4 字、光标停在偏移 4（= 本行末尾），而下一行还不存在。
-    // 光标必须归到下一行 column 0：left 与首字一致（0），
-    // top = pitch + pitch/2 + 25×0.03 − half = 40 + 20.75 − 12.5 = 48.25
+  it('折叠光标停在行末时也不渲染方块光标', () => {
     const { container } = render(
       <GridEditor
         {...makeProps({ doc: createDoc('甲乙丙丁'), perLine: 4, selection: { start: 4, end: 4 } })}
       />,
     );
-    const caret = container.querySelector('[class*="caret"]') as HTMLElement;
-    expect(caret.style.left).toBe('0px');
-    expect(caret.style.top).toBe('48.25px');
+    expect(container.querySelector('[class*="caret"]')).toBeNull();
   });
 
-  it('最后一行未填满时光标留在行内，不前移到不存在的下一行', () => {
-    // 2 字 / 每行 4 字、光标在偏移 2（column 2）：
-    // left = lead + 2×cell + advance/2 − half = 3 + 50 + 9.5 − 12.5 = 50
-    const { container } = render(
-      <GridEditor
-        {...makeProps({ doc: createDoc('甲乙'), perLine: 4, selection: { start: 2, end: 2 } })}
-      />,
-    );
-    const caret = container.querySelector('[class*="caret"]') as HTMLElement;
-    expect(caret.style.left).toBe('50px');
-    expect(caret.style.top).toBe('8.25px');
+  it('CSS 不再含方块光标与闪烁动画，原生光标用 --rule-color 可见', () => {
+    const path = resolve(process.cwd(), 'src/components/LetterComposer/GridEditor.module.css');
+    const css = readFileSync(path, 'utf8');
+    expect(css).not.toContain('caret-blink');
+    expect(css).not.toContain('.caret');
+    expect(css).toContain('caret-color: var(--rule-color)');
+    expect(css).not.toContain('caret-color: transparent');
   });
 
   it('单击命中：caretRangeFromPoint 命中 run 文本节点后映射回绝对偏移', () => {

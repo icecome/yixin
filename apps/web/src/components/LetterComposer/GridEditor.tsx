@@ -607,7 +607,6 @@ export function GridEditor(props: GridEditorProps) {
   /** 拖选起点；松开指针后清空，避免悬停时继续改选区 */
   const dragAnchorRef = useRef<number | null>(null);
 
-  const [caretBox, setCaretBox] = useState<OverlayBox | null>(null);
   const [highlightBoxes, setHighlightBoxes] = useState<OverlayBox[]>([]);
 
   // DOM 更新后、绘制前用 Range 重新定位光标与选区（无闪烁）。
@@ -619,29 +618,7 @@ export function GridEditor(props: GridEditorProps) {
      * 字体与字号直接读计算样式：它们是 CSS 变量下发的，TS 侧不知道实际值，
      * 而光标方框尺寸要按「当前字体在该字号下的墨迹」算，必须取渲染后的真值。
      */
-    const computed = window.getComputedStyle(root);
-    const font = computed.fontFamily;
-    const fontSize = Number.parseFloat(computed.fontSize) || cell;
-    const side = caretSideOf(fontSize, cell);
-    // 真实浏览器用 Range 实测字形盒定位，任意字体 / 字号都覆盖完整字符；
-    // jsdom 等无法测量时回退到几何近似。
-    setCaretBox(
-      caretBoxFromDom(
-        root,
-        selection.start,
-        vertical,
-        cell,
-        advance,
-        pitch,
-        rows,
-        doc.text.length,
-        side,
-        font,
-        fontSize,
-        perLine,
-        lead,
-      ) ?? caretBoxOf(selection.start, vertical, pitch, cell, advance, lead, rows, side, perLine, fontSize),
-    );
+    // 原生光标由 textarea 承担：此处只量选区高亮，不再定位方块光标。
     setHighlightBoxes(
       highlightBoxesOf(
         root,
@@ -852,21 +829,6 @@ export function GridEditor(props: GridEditorProps) {
           {highlightBoxes.map((box) => (
             <span key={box.key} className={styles.selection} style={boxStyle(box)} aria-hidden="true" />
           ))}
-          {selection.end === selection.start ? (
-            <span
-              className={styles.caret}
-              style={
-                boxStyle(
-                  caretBox ??
-                    (vertical
-                      ? { right: (pitch - cell) / 2, top: lead, width: cell, height: cell }
-                      : { left: lead, top: (pitch - cell) / 2, width: cell, height: cell }),
-                )
-              }
-              data-disabled={disabled ? 'true' : undefined}
-              aria-hidden="true"
-            />
-          ) : null}
           {showPlaceholder ? <span className={styles.placeholder}>{placeholder}</span> : null}
         </div>
       </div>
