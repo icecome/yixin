@@ -19,5 +19,7 @@ apps/api/uploads
 # e2e / 脚手架过程产生的临时目录
 .e2e-tmp-*
 
+_bak-20261216/
+
 .history/
 .workbuddy/
