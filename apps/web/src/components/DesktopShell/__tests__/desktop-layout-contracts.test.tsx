@@ -134,12 +134,11 @@ describe('P0-11 · 桌面几何令牌', () => {
   });
 });
 
-describe('P0-32 · 零模糊', () => {
-  it('全仓没有生效的 backdrop-filter 或 filter: blur 声明', () => {
+describe('P0-32 · 模糊仅限框架层', () => {
+  it('非框架层组件没有 backdrop-filter 或 filter: blur 声明', () => {
     const files = [
       'src/styles/tokens.css',
       'src/styles/reset.css',
-      'src/components/DesktopShell/DesktopShell.module.css',
       'src/components/DesktopShell/LaunchMenu.module.css',
       'src/components/DesktopShell/ContextMenu.module.css',
       'src/components/Toast/Toast.module.css',
@@ -148,6 +147,17 @@ describe('P0-32 · 零模糊', () => {
       const text = css(file);
       expect(text).not.toMatch(/backdrop-filter\s*:/);
       expect(text).not.toMatch(/filter:\s*blur\(/);
+    }
+  });
+
+  it('Dock 与窗口标题栏使用受控 backdrop-filter，且降级分支在 @supports not 内', () => {
+    const shell = css('src/components/DesktopShell/DesktopShell.module.css');
+    const windowCss = css('src/components/DesktopShell/AppWindow.module.css');
+    expect(shell).toMatch(/\.rail\s*\{[^}]*backdrop-filter:\s*blur\(var\(--glass-blur\)\)/);
+    expect(windowCss).toMatch(/\.titleBar\s*\{[^}]*backdrop-filter:\s*blur\(var\(--glass-blur\)\)/);
+    for (const text of [shell, windowCss]) {
+      expect(text).toMatch(/@supports not \(/);
+      expect(text).not.toMatch(/backdrop-filter:\s*blur\([^)]*\);\s*\n\s*\}/);
     }
   });
 });

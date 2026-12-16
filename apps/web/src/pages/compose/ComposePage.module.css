@@ -853,8 +853,9 @@
   min-width: 0;
 }
 
+/* 写作/预览紧跟「格式」；右侧空位留给浮层窗口控件，不把 tabs 推到最右 */
 .editorTopBar > [role='tablist'] {
-  margin-left: auto;
+  margin-left: 0;
 }
 
 .sendButton {

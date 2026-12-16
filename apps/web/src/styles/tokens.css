@@ -1,9 +1,10 @@
 /* apps/web/src/styles/tokens.css —— 唯一主题真源，组件不得硬编码颜色
  *
  * 视觉口径（已确认）：
- * - 主色：中性石墨灰阶（无蓝 / 绿 / 红倾向）
- * - 强调色：紫檀（#6D4C7D / 暗色 #C9ADE0）
- * - 蓝绿红只能作为辅助状态色，禁止用作主色或强调色
+ * - 中性石墨灰阶为表面与文字底色（无蓝 / 绿 / 红倾向）
+ * - 强调色：系统蓝（Apple HIG 动态系统色 Blue，起点 #007aff / 暗色 #0a84ff）
+ * - 品牌标识色是紫檀（--brand-plum：#6d4c7d / 暗色 #c9ade0），仅用于字标等非交互场景
+ * - 语义色（绿 / 黄 / 红）只作状态，不作强调
  *
  * 明暗主题通过 html[data-theme] 切换；首屏脚本在 index.html 内联执行防闪白。
  *
@@ -40,12 +41,16 @@
   /* 卡片 / 分隔线，3.64:1 on surface（原 #d6d6d6 = 1.45，卡片边界几乎不可见） */
   --border-soft: #868686;
 
-  /* ═══ 强调（紫檀）═══ */
-  --accent: #6d4c7d;
-  --accent-hover: #583c66;
-  --accent-active: #46304f;
+  /* ═══ 强调（系统蓝，起点值）═══
+   * 交互主色跟随 Apple HIG 动态系统色 Blue；精确值以官方 UI Kit 核对后再锁定。
+   * 原紫檀保留为品牌标识色 --brand-plum，仅用于字标等非交互场景。
+   */
+  --accent: #007aff;
+  --accent-hover: #0062cc;
+  --accent-active: #004999;
   --accent-ink: #ffffff;
-  --accent-soft: #f0e9f4;
+  --accent-soft: #e5f1ff;
+  --brand-plum: #6d4c7d;
 
   /* ═══ 语义（仅状态，不作强调）═══ */
   --state-ok: #147a45;
@@ -56,7 +61,7 @@
   --state-error-soft: #fcecea;
 
   /* ═══ 焦点与遮罩 ═══ */
-  --focus-ring: #6d4c7d;
+  --focus-ring: #007aff;
   --scrim: rgba(26, 26, 26, 0.48);
 
   /* ═══ 纹理（信纸格线）═══ */
@@ -78,9 +83,16 @@
   --char-advance: 19px;
   --letter-ink: var(--text-primary);
 
-  /* ═══ 阴影（只用于浮起层：下拉、弹窗、Toast）═══ */
-  --shadow-raised: 0 4px 12px rgba(26, 26, 26, 0.08);
-  --shadow-modal: 0 12px 36px rgba(26, 26, 26, 0.16);
+  /* ═══ 阴影（四级：card / lift / pop / overlay）═══
+   * 深度靠模糊与位移分级，不靠描边；深色用黑底 0.3–0.6。
+   * raised/modal 保留为别名，供非窗口浮起层继续引用，值对齐 lift/pop。
+   */
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.12);
+  --shadow-lift: 0 4px 6px rgba(0, 0, 0, 0.1);
+  --shadow-pop: 0 10px 20px rgba(0, 0, 0, 0.12);
+  --shadow-overlay: 0 20px 40px rgba(0, 0, 0, 0.15);
+  --shadow-raised: var(--shadow-lift);
+  --shadow-modal: var(--shadow-pop);
 
   /* ═══ 形状 ═══ */
   --radius-sm: 8px;
@@ -107,15 +119,15 @@
   --card-padding: 20px;
 
   /* ── 字体族 ──
-   * 全局默认非衬线：界面、按钮、标签一律 --font-sans。
+   * 西文界面字遵循 Apple HIG 的系统字体顺序，中文回退到平台黑体；
    * 信件正文使用 --font-letter，由写信页侧栏切换（霞鹜文楷 / 朱雀仿宋）。
-   *
    * 回退链末端保留系统字体：字体分片未命中时（生僻字、符号）仍有可读字形。
    */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
-    'Microsoft YaHei', system-ui, 'Segoe UI', sans-serif;
-  --font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Consolas, monospace;
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
+    'Helvetica Neue', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    system-ui, 'Segoe UI', sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Consolas, monospace;
 
   /* 信件正文字体（可切换） */
   --font-letter-kai:
@@ -150,6 +162,19 @@
   --font-size-3xl: 30px;
   --font-size-4xl: clamp(32px, 4vw, 52px);
 
+  /* HIG 文本样式（Web 等效）：语义令牌 = 字号 + 行高，字重沿用 --font-weight-*。
+   * 仅建立令牌层映射；组件批量改引 var(--text-*) 属框架层之外，见交付说明。 */
+  --text-title-3-size: 15px;
+  --text-title-3-line: 1.4;
+  --text-headline-size: 13px;
+  --text-headline-line: 1.5;
+  --text-body-size: 13px;
+  --text-body-line: 1.9;
+  --text-callout-size: 12px;
+  --text-callout-line: 1.5;
+  --text-footnote-size: 10px;
+  --text-footnote-line: 1.4;
+
   /* ═══ 字重（4 级）═══ */
   --font-weight-regular: 400;
   --font-weight-medium: 500;
@@ -176,11 +201,16 @@
   --max-letter-width: 34em;
   --container-max: 1200px;
 
-  /* ═══ 动效 ═══ */
-  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
-  --dur-fast: 120ms;
+  /* ═══ 动效（Apple HIG）═══
+   * general 用于状态过渡，spring 用于最小化/最大化/层叠切换；
+   * --ease-out 保留为全站兼容别名，值对齐 general，禁用 linear 与基础 ease。
+   * reduced-motion 全局降级在 global.css，此处不重复。 */
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --dur-fast: 150ms;
   --dur-normal: 200ms;
-  --dur-slow: 320ms;
+  --dur-slow: 300ms;
 
   /* ═══ 层叠阶梯 ═══
    * 桌面化后有 8 层堆叠（壁纸 → 桌面 → Dock → 遮罩 → 菜单 → 弹层 → 右键菜单 → Toast）。
@@ -201,12 +231,19 @@
   --z-context: 7;
   --z-toast: 8;
 
-  /* ═══ 玻璃材质（假玻璃）═══
-   * 渐变填充 + 上缘高光 + 下缘暗影，零 backdrop-filter、零 blur。
-   * 只用于工具层（竖栏 / 启动菜单 / 状态浮层），不用于桌面图标与内容层：
-   * 图标数量可达几十个，玻璃背板会让光栅化面积剧增，且壁纸透过背板会让
-   * 标签对比度不可控。取舍见 docs/05-desktop/03-视觉规范.md §3.2。
+  /* ═══ 玻璃材质（框架层真实玻璃 + legacy 实色降级）═══
+   * 框架层（标题栏 / Dock / 状态浮层）用半透明底 + 受控 backdrop-filter，
+   * 内容区保持实底，墙纸绝不从正文透出（取舍见 docs/05-desktop/03 §3）。
+   * --glass-chrome / --glass-toolbar 供支持 blur 的浏览器使用；
+   * --glass-a/b/rim/edge/top 为 legacy 实色渐变，仅在 @supports 不支持时回退，
+   * 不标称 Liquid Glass。
    */
+  --glass-chrome: rgba(255, 255, 255, 0.62);
+  --glass-toolbar: rgba(255, 255, 255, 0.74);
+  --glass-blur: 40px;
+  --glass-saturate: 180%;
+  --separator: rgba(60, 60, 67, 0.29);
+
   --glass-a: rgba(255, 255, 255, 0.58);
   --glass-b: rgba(255, 255, 255, 0.4);
   --glass-rim: rgba(255, 255, 255, 0.72);
@@ -312,11 +349,12 @@ html[data-theme='dark'] {
   /* 信纸衬底：深色下用更暗的底，衬托纸面 */
   --paper-mat: #131211;
 
-  --accent: #c9ade0;
-  --accent-hover: #dcc3ee;
-  --accent-active: #e8d8f5;
-  --accent-ink: #1a1020;
-  --accent-soft: #2a1f33;
+  --accent: #0a84ff;
+  --accent-hover: #3a9bff;
+  --accent-active: #66b3ff;
+  --accent-ink: #001426;
+  --accent-soft: #10243a;
+  --brand-plum: #c9ade0;
 
   --state-ok: #7dd7a3;
   --state-ok-soft: #153326;
@@ -325,16 +363,24 @@ html[data-theme='dark'] {
   --state-error: #ff9e9e;
   --state-error-soft: #3a1b1b;
 
-  --focus-ring: #c9ade0;
+  --focus-ring: #0a84ff;
   --scrim: rgba(0, 0, 0, 0.64);
 
   --grid-line: rgba(245, 245, 245, 0.05);
 
-  --shadow-raised: 0 4px 12px rgba(0, 0, 0, 0.32);
-  --shadow-modal: 0 12px 36px rgba(0, 0, 0, 0.48);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-lift: 0 4px 6px rgba(0, 0, 0, 0.45);
+  --shadow-pop: 0 10px 20px rgba(0, 0, 0, 0.55);
+  --shadow-overlay: 0 20px 40px rgba(0, 0, 0, 0.6);
+  --shadow-raised: var(--shadow-lift);
+  --shadow-modal: var(--shadow-pop);
 
-  /* 暗色玻璃：白色高光降到 12% 以下，避免在深色壁纸上变成一块发亮的板。
-   * 仍然零 backdrop-filter，靠渐变与描边表达材质。 */
+  /* 暗色玻璃：半透明底 + 受控 blur；白色高光降到 12% 以下，
+   * 避免在深色壁纸上变成一块发亮的板。legacy 令牌保留作 @supports 回退。 */
+  --glass-chrome: rgba(28, 28, 30, 0.7);
+  --glass-toolbar: rgba(44, 44, 46, 0.76);
+  --separator: rgba(84, 84, 88, 0.65);
+
   --glass-a: rgba(58, 58, 62, 0.62);
   --glass-b: rgba(34, 34, 38, 0.48);
   --glass-rim: rgba(255, 255, 255, 0.16);

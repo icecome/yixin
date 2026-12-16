@@ -56,7 +56,7 @@
   background: rgba(0, 0, 0, 0.42);
 }
 
-/* ═══ 左竖栏（玻璃材质）═══ */
+/* ═══ 左竖栏（Dock，真实玻璃）═══ */
 .rail {
   position: absolute;
   left: var(--desktop-rail-inset, 16px);
@@ -68,14 +68,23 @@
   flex-direction: column;
   align-items: center;
   padding: var(--space-4) 0;
-  border-radius: var(--radius-lg);
-  /* 假玻璃：渐变 + 上缘高光 + 下缘暗影，零 backdrop-filter */
-  background: linear-gradient(170deg, var(--glass-a) 0%, var(--glass-b) 100%);
-  border: 1px solid var(--glass-rim);
-  border-bottom-color: var(--glass-edge);
-  box-shadow:
-    inset 0 1px 0 var(--glass-top),
-    0 6px 20px -8px rgba(38, 34, 28, 0.18);
+  border-radius: 28px;
+  background: var(--glass-chrome);
+  border: 0.5px solid var(--glass-rim);
+  box-shadow: var(--shadow-pop);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .rail {
+    background: linear-gradient(170deg, var(--glass-a) 0%, var(--glass-b) 100%);
+    border: 1px solid var(--glass-rim);
+    border-bottom-color: var(--glass-edge);
+    box-shadow:
+      inset 0 1px 0 var(--glass-top),
+      0 6px 20px -8px rgba(38, 34, 28, 0.18);
+  }
 }
 
 .railBrand {
@@ -197,7 +206,8 @@
   width: 100%;
 }
 
-/* 运行中：图标下方一个小圆点，与 macOS / 飞牛的运行标识同义 */
+/* 运行中：图标下方一个 6px 蓝点。命中区由 .railButton 提供 44×44，不在这里改尺寸。
+ * 状态不只靠颜色：active 实心、minimized 空心环，颜色外仍有形状差异。 */
 .railWindows [data-open-window] {
   position: relative;
 }
@@ -207,11 +217,11 @@
   position: absolute;
   bottom: 3px;
   left: 50%;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
   border-radius: 50%;
-  background: var(--text-secondary);
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .railWindows [data-active='true'] {
@@ -223,12 +233,12 @@
   background: var(--accent);
 }
 
-/* 最小化的窗口：点再亮一些，但圆点改成空心，表示「不在桌面上」 */
+/* 最小化的窗口：实心点改空心环，表示「不在桌面上」；不靠透明度单独表意 */
 .railWindows [data-minimized='true'] {
   opacity: 0.62;
 }
 
 .railWindows [data-minimized='true']::after {
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--text-secondary);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }

@@ -1,10 +1,10 @@
 /*
- * 应用窗口样式（对齐飞牛桌面：圆角、标题栏、三键、柔和投影）。
+ * 应用窗口样式（对齐 Apple HIG：28px 圆角、真实玻璃标题栏、三键、四级投影）。
  *
  * 约束来源：
- * - 03-视觉规范：假玻璃只用于工具层（标题栏），内容区用实色，保证对比度可算；
- * - 零 backdrop-filter：窗口投影用 box-shadow，不做毛玻璃；
- * - 02-布局地基：窗口内容区是滚动承载者，高度链必须 min-height: 0。
+ * - 03-视觉规范 §3：框架层（标题栏）用半透明底 + 受控 backdrop-filter，
+ *   内容区保持实底，墙纸不透过正文，保证对比度可算；
+ * - 内容区（.body）是唯一滚动点，高度链必须 min-height: 0，策略保持不变。
  */
 
 .window {
@@ -14,13 +14,14 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 28px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  /* 未激活窗口降低阴影与描边强度：桌面上多窗口并存时，靠这个区分谁在前 */
+  /* 未激活：pop 阴影 + 内描边高光，让玻璃边缘在壁纸上可读 */
   box-shadow:
-    0 1px 2px color-mix(in srgb, #000 6%, transparent),
-    0 8px 24px -12px color-mix(in srgb, #000 16%, transparent);
+    var(--shadow-pop),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.42),
+    inset 0 1px 1px rgba(255, 255, 255, 0.65);
   pointer-events: auto;
   transition:
     box-shadow var(--dur-fast) var(--ease-out),
@@ -30,8 +31,23 @@
 .window[data-active='true'] {
   border-color: color-mix(in srgb, var(--text-secondary) 30%, var(--border));
   box-shadow:
-    0 1px 3px color-mix(in srgb, #000 10%, transparent),
-    0 18px 44px -18px color-mix(in srgb, #000 30%, transparent);
+    var(--shadow-overlay),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.42),
+    inset 0 1px 1px rgba(255, 255, 255, 0.65);
+}
+
+:global([data-theme='dark']) .window {
+  box-shadow:
+    var(--shadow-pop),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 1px 1px rgba(255, 255, 255, 0.1);
+}
+
+:global([data-theme='dark']) .window[data-active='true'] {
+  box-shadow:
+    var(--shadow-overlay),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 1px 1px rgba(255, 255, 255, 0.1);
 }
 
 /* ── 标题栏：拖动抓取区 ──
@@ -43,34 +59,63 @@
   flex: 0 0 auto;
   height: 44px;
   padding: 0 var(--space-2) 0 var(--space-3);
-  border-bottom: 1px solid var(--border-soft);
-  /* 假玻璃：渐变 + 上缘高光，零 backdrop-filter（03-视觉规范 §3） */
-  background: linear-gradient(180deg, var(--bg-surface) 0%, var(--bg-subtle) 100%);
+  border-bottom: 0.5px solid var(--separator);
+  /* 真实玻璃：半透明底 + 受控模糊，墙纸只在框架层透出 */
+  background: var(--glass-chrome);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   cursor: grab;
   user-select: none;
   touch-action: none;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .titleBar {
+    background: linear-gradient(180deg, var(--glass-a) 0%, var(--glass-b) 100%);
+    border-bottom: 1px solid var(--glass-edge);
+  }
 }
 
 .titleBar:active {
   cursor: grabbing;
 }
 
-/* 无标题栏的窗口（写信页）：不画底边线、不显示图标与标题，只保留可拖动的空白区与控制键 */
+/* 无标题栏的窗口（写信页）：顶栏退出 flex 流，内容从窗口顶缘起；
+ * 窗口控件浮在右上角，与三栏各自的顶部控件同一视觉行，不另占一条空白带。 */
 .titleBarBare {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 0 0 auto;
-  height: 40px;
-  padding: 0 var(--space-2) 0 var(--space-3);
-  background: var(--bg-surface);
-  cursor: grab;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  height: 0;
+  background: transparent;
+  cursor: default;
   user-select: none;
   touch-action: none;
+  /* 空白区透传给内容，避免一条透明层盖住栏顶的折叠 / 写信 / 格式按钮 */
+  pointer-events: none;
 }
 
-.titleBarBare:active {
-  cursor: grabbing;
+/* 只让真正装按钮的容器可点。写作态没有 actions / leading，控件单独浮在右上。 */
+.titleBarBare .controls,
+.titleBarBare .actions,
+.titleBarBare .leadingActions {
+  position: absolute;
+  top: 2px;
+  pointer-events: auto;
+}
+
+.titleBarBare .controls {
+  right: 6px;
+}
+
+.titleBarBare .actions {
+  right: 162px;
+}
+
+.titleBarBare .leadingActions {
+  left: 10px;
 }
 
 .icon {
@@ -126,7 +171,7 @@
 .controls {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
   margin-left: var(--space-2);
   cursor: default;
   flex: 0 0 auto;
@@ -135,24 +180,31 @@
 .control {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
+/* 窗控符号化：符号常显但偏淡，hover 提亮；关闭键只染符号，不做整块红底白字 */
 .control svg {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
+  opacity: 0.72;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 
 .control:hover {
   background: var(--bg-subtle);
   color: var(--text-primary);
+}
+
+.control:hover svg {
+  opacity: 1;
 }
 
 .control:focus-visible {
@@ -161,8 +213,8 @@
 }
 
 .controlClose:hover {
-  background: var(--state-error);
-  color: #fff;
+  background: var(--bg-subtle);
+  color: var(--state-error);
 }
 
 /* ── 内容区：唯一滚动点 ── */
