@@ -755,33 +755,36 @@ export function ComposePage() {
       </button>
     ) : null;
 
-  // 窗口标题栏动作（右段）：
-  // - 写作态：空（新建/格式/写作·预览与寄出都在编辑区顶部标题条里）
+  // 窗口顶部右段动作：
+  // - 写作态：空（新建 / 格式 / 写作·预览 在编辑区顶部标题条里）
   // - 预览态：写作/预览 tab + 寄出（右对齐）
   const windowActions =
     mode === 'preview' ? (
       <div className={`${styles.windowActions} ${styles.windowActionsPreview}`}>
-        {leftColumnToggle}
         <span className={styles.actionsSpacer} />
         {modeTabs}
         {sendButton}
       </div>
-    ) : navCollapsed ? (
-      <div className={styles.windowActions}>{leftColumnToggle}</div>
     ) : null;
-  /* 展开按钮只在 navCollapsed 时出现在标题栏；左栏卡片内收起按钮始终在卡片左上角。 */
 
+  // 窗口顶部左段：折叠按钮常驻最左。
+  // 折叠 / 展开只换 aria 状态与图标，节点与槽位都不变，因此按钮不会跟着栏宽或
+  // 右段内容漂移到最小化旁边（旧实现折叠后把它塞进右段，位置会跳到三键左侧）。
+  const windowLeading = leftColumnToggle;
 
   // 经动作通道报给窗口层：标题栏渲染时调用 render 读最新 ref，页面 state 变化后
   // 用 notifyWindowActions 通知窗口层重渲染。注册只做一次（空依赖），避免
   // 注册 / 重渲染互相触发（实测 Maximum update depth exceeded）。
   const windowActionsRef = useRef(windowActions);
   windowActionsRef.current = windowActions;
+  const windowLeadingRef = useRef(windowLeading);
+  windowLeadingRef.current = windowLeading;
   useEffect(
     () =>
       registerWindowAction({
         windowId: 'compose',
         render: () => windowActionsRef.current,
+        renderLeading: () => windowLeadingRef.current,
       }),
     [],
   );
@@ -816,13 +819,18 @@ export function ComposePage() {
   return (
     <div className={styles.page} data-notes-page ref={pageRef}>
 
-      {/* 无窗口壳时的兜底：页内不挂 AppWindow 标题栏，页内自己渲染全套动作
-          （fold toggle / new note / 格式 / 写作 · 预览 / 寄出） */}
-      {tabsHosted ? null : mode === 'write' ? (navCollapsed ? <div className={styles.fallbackBar}>{leftColumnToggle}</div> : null) : (
+      {/* 无窗口壳时的兜底：页内不挂 AppWindow 顶部行，页内按同一顺序自绘一条
+          （左段折叠常驻 + 预览态的 写作/预览 与寄出），保证直接渲染时入口不丢。 */}
+      {tabsHosted ? null : (
         <div className={styles.fallbackBar}>
           {leftColumnToggle}
-          {modeTabs}
-          {sendButton}
+          <span className={styles.actionsSpacer} />
+          {mode === 'preview' ? (
+            <>
+              {modeTabs}
+              {sendButton}
+            </>
+          ) : null}
         </div>
       )}
 
@@ -832,21 +840,21 @@ export function ComposePage() {
       <div
         className={styles.body}
         data-mobile-pane={mobilePane}
+        // 左栏折叠时中栏顶到窗口左缘，必须给折叠按钮让出位置，否则标题会压住按钮
+        data-nav-collapsed={navCollapsed ? 'true' : undefined}
         hidden={mode !== 'write'}
       >
         {/* ═══ 写作态：整窗三栏（macOS 26 备忘录）═══
-         * 左：收件人文件夹栏（圆角玻璃卡片，折叠按钮放在卡片内左上角；折叠后整栏隐藏）
-         * 中：信件列表（当前收件人下的草稿卡）
-         * 右：正文列 = 编辑区顶部标题条（新建 → 格式 → 写作/预览，左对齐分界线，
-         *     随左栏折叠一起平移）+ 正文 + 底部状态条（状态 + 恢复/丢弃）
-         * 寄出在预览态的顶栏右端。 */}
+         * 三栏各自承担顶行的一段：左栏卡片顶是折叠按钮、中栏顶是「写信」、
+         * 右栏顶是新建 / 格式 / 写作·预览。三段共用 --top-band-h 行带，
+         * 因此按钮与标题同高同中线；行带下沿不画横向分割线，栏间只有竖向发丝线。
+         * 折叠后左栏整栏隐藏，折叠按钮仍留在窗口顶部左段原位。
+         * 右：正文列 = 编辑区顶行 + 正文 + 底部状态条（状态 + 恢复/丢弃） */}
         <form className={styles.notesForm} onSubmit={handleSubmit} noValidate>
-          {/* 左栏折叠后整栏不进入可访问树；折叠 / 展开按钮只在标题栏 */}
+          {/* 左栏折叠后整栏不进入可访问树。折叠按钮常驻窗口顶部左段
+              （x 与卡片内边距对齐），卡片内不再重复渲染。 */}
           {navCollapsed ? null : (
             <aside className={styles.navSide} aria-label="收件人文件夹" ref={navSideRef}>
-              <div className={styles.navHead}>
-                {leftColumnToggle}
-              </div>
               <ul className={styles.navFolders} id="compose-recipient-folders">
                 {visibleFolders.filter((folder) => folder.key !== UNASSIGNED_KEY).map((folder) => {
                   const active = folder.key === selectedRecipient;
@@ -935,7 +943,7 @@ export function ComposePage() {
 
       <div className={styles.previewBody} hidden={mode !== 'preview'}>
         <div className={styles.previewBodyRow}>
-        {/* 侧栏折叠后整栏不进入可访问树；折叠 / 展开按钮只在标题栏 */}
+        {/* 侧栏折叠后整栏不进入可访问树；折叠 / 展开按钮只在窗口顶部左段 */}
         {previewSideOpen ? (
         <aside className={styles.previewSide}>
           <div className={styles.previewSideBody} ref={previewSideBodyRef}>

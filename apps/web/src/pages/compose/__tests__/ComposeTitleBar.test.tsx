@@ -79,7 +79,7 @@ describe('写信页 · 窗口标题栏的写作 / 预览切换', () => {
     expect(writeBody.hidden).toBe(false);
   });
 
-  it('写作态：折叠按钮在左栏卡片内、顶部标题条有 新建→格式→写作/预览；预览态窗口标题栏右段有 写作/预览 + 寄出', async () => {
+  it('写作态：折叠按钮在窗口顶部左段、编辑区顶行有 新建→格式→写作/预览；预览态顶部右段有 写作/预览 + 寄出', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({}), { status: 200 })),
@@ -90,12 +90,15 @@ describe('写信页 · 窗口标题栏的写作 / 预览切换', () => {
       await Promise.resolve();
     });
 
-    // 左栏卡片里是折叠按钮（卡片左上角），不是横在顶部工具栏里
+    // 折叠按钮在窗口顶部左段（全页只此一处），左栏卡片内不再重复
     const navSide = container.querySelector('aside[aria-label="收件人文件夹"]') as HTMLElement;
     expect(navSide).not.toBeNull();
-    const navToggle = navSide.querySelector('button[aria-label="收起收件人文件夹"]') as HTMLElement;
+    const navToggle = document.querySelector(
+      'header [data-window-slot="leading"] button[aria-label="收起收件人文件夹"]',
+    ) as HTMLElement;
     expect(navToggle).not.toBeNull();
-    expect(navSide.querySelectorAll('button[aria-label="收起收件人文件夹"]')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: '收起收件人文件夹' })).toHaveLength(1);
+    expect(navSide.querySelector('button[aria-label="收起收件人文件夹"]')).toBeNull();
 
     // 写区顶部标题条（中栏右侧、正文列上方）：新建 → 格式 → 写作/预览
     const top = container.querySelector('[data-compose-topbar]') as HTMLElement;

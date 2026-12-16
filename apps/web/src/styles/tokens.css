@@ -118,6 +118,24 @@
   --control-height-lg: 52px;
   --card-padding: 20px;
 
+  /* ═══ 窗口顶部行规格 ═══
+   * 写信页没有独立标题栏：顶行仍由三栏各自承担 —— 左栏卡片顶是折叠按钮，
+   * 中栏顶是「写信」，右栏顶是新建 / 格式 / 写作·预览，窗口三键浮在右上角。
+   * 三栏顶行与三键共用同一条行带（--top-band-offset 起、--top-band-h 高），
+   * 行内控件尺寸一致，于是所有元素的中线都落在同一条水平线上。
+   * 行带下沿不画横向分割线：栏与栏之间只有竖向发丝线。 */
+  --top-band-offset: 11px;
+  --top-band-h: 44px;
+  /* 折叠按钮（左段）到窗口左缘的距离：与左栏卡片的内边距对齐 */
+  --top-leading-left: 21px;
+  --top-control-size: 28px;
+  --top-control-radius: 8px;
+  --top-control-gap: 8px;
+  --top-icon-size: 16px;
+  --top-icon-stroke: 1.7;
+  /* 三键整组宽度：3 个控件 + 2 个间距，供右侧动作区避让 */
+  --top-controls-w: calc(var(--top-control-size) * 3 + var(--top-control-gap) * 2);
+
   /* ── 字体族 ──
    * 西文界面字遵循 Apple HIG 的系统字体顺序，中文回退到平台黑体；
    * 信件正文使用 --font-letter，由写信页侧栏切换（霞鹜文楷 / 朱雀仿宋）。

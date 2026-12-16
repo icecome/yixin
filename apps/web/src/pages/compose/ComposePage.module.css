@@ -77,22 +77,23 @@
 
 /* 无窗口壳时的页内兜底条：整组动作用同一份 windowActions 渲染在页顶，不参与滚动。 */
 .fallbackBar {
+  /* 与窗口顶部行同一规格：折叠按钮在左，页面动作在右 */
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
+  gap: var(--top-control-gap);
   flex: 0 0 auto;
-  padding: 4px 8px 0;
+  height: var(--top-band-h);
+  padding: 0 var(--top-control-gap) 0 12px;
 }
 
 .toolButton {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 26px;
+  width: var(--top-control-size);
+  height: var(--top-control-size);
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--top-control-radius);
   background: transparent;
   color: var(--notes-ink);
   cursor: pointer;
@@ -131,8 +132,8 @@
 
 .toolButton svg,
 .toolButtonActive svg {
-  width: 16px;
-  height: 16px;
+  width: var(--top-icon-size);
+  height: var(--top-icon-size);
 }
 
 /* ═══ 格式按钮 + 弹出面板 ═══
@@ -151,15 +152,15 @@
   align-items: center;
   justify-content: center;
   width: auto;
-  min-width: 28px;
-  height: 28px;
+  min-width: var(--top-control-size);
+  height: var(--top-control-size);
   padding: 0 10px;
   box-sizing: border-box;
   border: 1px solid var(--notes-hairline);
-  border-radius: 8px;
+  border-radius: var(--top-control-radius);
   background: var(--notes-toolbar-bg);
   color: var(--notes-ink);
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -195,8 +196,8 @@
 
 .formatTrigger svg,
 .formatTriggerOpen svg {
-  width: 16px;
-  height: 16px;
+  width: var(--top-icon-size);
+  height: var(--top-icon-size);
 }
 
 .formatPopover {
@@ -291,22 +292,30 @@
 
 .tabs {
   display: inline-flex;
+  align-items: stretch;
   /* 顶栏动作永不被挤没：「写作 / 预览」是切回写作页的唯一入口，必须始终完整可见 */
   flex-shrink: 0;
+  height: var(--top-control-size);
   padding: 2px;
+  box-sizing: border-box;
   border: 1px solid var(--notes-hairline);
-  border-radius: 8px;
+  border-radius: var(--top-control-radius);
   background: var(--notes-toolbar-bg);
 }
 
 .tab,
 .tabActive {
-  padding: var(--space-1) var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 12px;
   border: 0;
-  border-radius: 6px;
+  border-radius: calc(var(--top-control-radius) - 2px);
   background: transparent;
   color: var(--notes-ink-secondary);
-  font-size: 13px;
+  font-size: var(--font-size-xs);
+  line-height: 1;
   cursor: pointer;
   transition:
     background-color var(--notes-dur-fast) var(--notes-ease-press),
@@ -356,7 +365,9 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 10px 8px 10px;
+  /* 顶部让出一条与窗口顶行同高的带：折叠按钮浮在这条带的最左（与卡片左内边距对齐），
+   * 文件夹列表从行带下沿开始，卡片顶部与三栏顶行同高，不画横向分割线。 */
+  padding: var(--top-band-h) 8px 10px;
   /* 圆角卡片 + 透明玻璃：材质层只留给侧栏，正文区保持实底 */
   margin: 10px 6px 10px 10px;
   border: 1px solid var(--notes-capsule-border);
@@ -390,14 +401,7 @@
   position: relative;
 }
 
-.navHead {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 2px;
-  min-height: 24px;
-  padding: 0 2px 2px;
-}
+
 
 .navHeading {
   margin: 0 auto 0 0;
@@ -411,10 +415,10 @@
 .navNewFolder {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--top-control-size);
+  height: var(--top-control-size);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--top-control-radius);
   background: transparent;
   color: var(--notes-sidebar-ink);
   cursor: pointer;
@@ -432,17 +436,17 @@
 }
 
 .navNewFolder svg {
-  width: 18px;
-  height: 18px;
+  width: var(--top-icon-size);
+  height: var(--top-icon-size);
 }
 
 .navToggle {
   display: inline-grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: var(--top-control-size);
+  height: var(--top-control-size);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--top-control-radius);
   background: transparent;
   color: var(--notes-sidebar-ink);
   cursor: pointer;
@@ -459,8 +463,8 @@
 }
 
 .navToggle svg {
-  width: 16px;
-  height: 16px;
+  width: var(--top-icon-size);
+  height: var(--top-icon-size);
 }
 
 .navToggle:focus-visible {
@@ -707,11 +711,18 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px 12px;
+  /* 顶内边距 = 行带起点：标题与左栏折叠按钮、右栏按钮同一中线 */
+  padding: var(--top-band-offset) 12px 14px;
   background: var(--notes-paper-bg);
   border-right: 1px solid var(--notes-hairline);
   overflow-y: auto;
   scrollbar-width: none;
+}
+
+/* 左栏折叠后中栏顶到窗口左缘：折叠按钮仍留在窗口顶部左段原位，
+ * 中栏必须让出「按钮左偏移 + 按钮宽 + 间距」，标题才不会压住按钮。 */
+.body[data-nav-collapsed='true'] .noteList {
+  padding-left: calc(var(--top-leading-left) + var(--top-control-size) + var(--top-control-gap));
 }
 
 .listHead {
@@ -836,12 +847,15 @@
 /* 写作态 · 编辑区顶部标题条：新建 → 格式 → 写作/预览（左对齐中栏分界线，右端发送）
  * 位于 .editorColumn 内：左栏折叠时正文列整体前移，标题条跟着平移。 */
 .editorTopBar {
+  /* 顶行不占额外空白带：下移一个行带起点，行带高度与左 / 中栏一致，
+   * 行带下沿不画任何横向分割线（与三栏内容同底）。 */
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 4px 12px 4px 14px;
+  gap: var(--top-control-gap);
+  min-height: var(--top-band-h);
+  margin-top: var(--top-band-offset);
+  padding: 0 12px 0 14px;
   box-sizing: border-box;
   background: var(--notes-paper-bg);
 }
@@ -849,7 +863,7 @@
 .editorTopStart {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--top-control-gap);
   min-width: 0;
 }
 
@@ -862,10 +876,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 28px;
+  height: var(--top-control-size);
   padding: 0 14px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--top-control-radius);
   background: var(--notes-accent);
   color: var(--notes-on-accent);
   font-size: 12px;
@@ -891,12 +905,16 @@
 
 /* 中栏顶部「写信」标题（窗口标题栏里不再显示标题，标题移到中栏顶部） */
 .writeTitle {
+  /* 标题自身就是行带：定高 + 垂直居中，文字基线随之与同排按钮对齐 */
+  display: flex;
+  align-items: center;
+  height: var(--top-band-h);
   margin: 0 0 8px;
-  padding: 2px 2px 0;
+  padding: 0 2px;
   font-family: var(--font-sans);
   font-size: 20px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1;
   letter-spacing: -0.01em;
   color: var(--notes-ink);
 }
@@ -1106,7 +1124,9 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 4px 12px 16px;
+  /* 顶部让出与窗口顶行同高的一条带：折叠按钮浮在这条带里，
+   * 表单内容从行带下沿开始，两者不叠压，卡片顶部也不画横向分割线。 */
+  padding: var(--top-band-h) 12px 16px;
   scrollbar-width: thin;
   scrollbar-color: var(--notes-scrollbar) transparent;
 }
@@ -1430,8 +1450,10 @@
   align-items: center;
   position: relative;
   /* 纸张与分页器由 LetterPaper 的 .frame 撑满整个舞台（height: 100%），
-     舞台只负责滚动，不再用 flex 居中 + 底部 padding 挤位置 */
-  padding: 12px 76px 12px;
+     舞台只负责滚动，不再用 flex 居中 + 底部 padding 挤位置。
+     顶部让出与窗口顶行同高的一条带：右侧的「写作/预览 + 寄出」浮在这条带里，
+     不与纸张叠压，行带下沿也不画横向分割线。 */
+  padding: var(--top-band-h) 76px 12px;
   overflow: auto;
   scrollbar-width: none;
   background: var(--notes-paper-bg);

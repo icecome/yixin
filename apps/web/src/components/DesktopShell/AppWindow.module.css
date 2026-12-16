@@ -97,12 +97,15 @@
   pointer-events: none;
 }
 
-/* 只让真正装按钮的容器可点。写作态没有 actions / leading，控件单独浮在右上。 */
+/* 只让真正装按钮的容器可点。三段都落在窗口顶部同一条行带里：
+ * 行带顶 = 窗口内容顶 + --top-band-offset，行带高 = --top-band-h，
+ * 控件在行带内垂直居中，中线因此与三栏顶行的按钮严格同高。
+ * 三键与页面按钮同尺寸，不会再出现「一行两种控件高度」。 */
 .titleBarBare .controls,
 .titleBarBare .actions,
 .titleBarBare .leadingActions {
   position: absolute;
-  top: 2px;
+  top: calc(var(--top-band-offset) + (var(--top-band-h) - var(--top-control-size)) / 2);
   pointer-events: auto;
 }
 
@@ -110,26 +113,29 @@
   right: 6px;
 }
 
+/* 右段（页面动作）紧贴三键左侧让出整组宽度，不再写死 162px */
 .titleBarBare .actions {
-  right: 162px;
+  right: calc(6px + var(--top-controls-w) + var(--top-control-gap));
 }
 
+/* 左段（折叠按钮）钉在整条栏最左，与左栏卡片内边距对齐 —— 卡片 margin 10 + 描边 1 +
+ * 内边距 8 + 行内边距 2 = 21。折叠 / 展开只换 aria 状态，位置不变。 */
 .titleBarBare .leadingActions {
-  left: 10px;
+  left: var(--top-leading-left);
 }
 
 .icon {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: var(--top-control-size);
+  height: var(--top-control-size);
   color: var(--text-secondary);
   flex: 0 0 auto;
 }
 
 .icon svg {
-  width: 18px;
-  height: 18px;
+  width: var(--top-icon-size);
+  height: var(--top-icon-size);
 }
 
 .title {
@@ -142,6 +148,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+
+/* 窗口顶部行内的线性图标统一描边与端点：三键、折叠、新建、格式都受此约束，
+ * 不再各写一套 strokeWidth。 */
+.titleBar svg,
+.titleBarBare svg {
+  stroke-width: var(--top-icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* 左段动作：紧跟图标与标题，作用于左侧栏的控件放这里（不随右段内容漂移） */
@@ -171,29 +186,40 @@
 .controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--top-control-gap);
   margin-left: var(--space-2);
   cursor: default;
   flex: 0 0 auto;
 }
 
+/* 三键与页面按钮同一规格（28px 方块 / 8px 圆角 / 16px 图标）：
+ * 原先 44px 方块 + 20px 图标，与写信页顶行里的 28px 按钮并排时高出一截。
+ * 命中区用伪元素向外扩 3px（相邻 gap 8px，不相交），视觉仍是 28px。 */
 .control {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--top-control-size);
+  height: var(--top-control-size);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--top-control-radius);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
+.control::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: calc(var(--top-control-radius) + 3px);
+}
+
 /* 窗控符号化：符号常显但偏淡，hover 提亮；关闭键只染符号，不做整块红底白字 */
 .control svg {
-  width: 20px;
-  height: 20px;
+  width: var(--top-icon-size);
+  height: var(--top-icon-size);
   opacity: 0.72;
   transition: opacity var(--dur-fast) var(--ease-out);
 }

@@ -234,11 +234,17 @@ export function AppWindow({ window: win, active, viewport, iconPath, leadingActi
         ) : null}
         {chrome !== 'bare' ? <h2 className={styles.title}>{win.title}</h2> : null}
         {leadingActions !== undefined ? (
-          <div className={styles.leadingActions}>{leadingActions}</div>
+          <div className={styles.leadingActions} data-window-slot="leading">
+            {leadingActions}
+          </div>
         ) : null}
         <div className={styles.titleBarSpacer} />
-        {actions !== undefined ? <div className={styles.actions}>{actions}</div> : null}
-        <div className={styles.controls}>
+        {actions !== undefined ? (
+          <div className={styles.actions} data-window-slot="trailing">
+            {actions}
+          </div>
+        ) : null}
+        <div className={styles.controls} data-window-slot="controls">
           <button
             type="button"
             className={styles.control}
@@ -246,7 +252,7 @@ export function AppWindow({ window: win, active, viewport, iconPath, leadingActi
             aria-label={`最小化「${win.title}」`}
             title="最小化"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
               <path d="M5 12h14" strokeLinecap="round" />
             </svg>
           </button>
@@ -257,7 +263,7 @@ export function AppWindow({ window: win, active, viewport, iconPath, leadingActi
             aria-label={win.maximized ? `还原「${win.title}」` : `最大化「${win.title}」`}
             title={win.maximized ? '还原' : '最大化'}
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
               {win.maximized ? (
                 <path d="M8 8V5h11v11h-3M5 8h11v11H5z" strokeLinejoin="round" />
               ) : (
@@ -272,7 +278,7 @@ export function AppWindow({ window: win, active, viewport, iconPath, leadingActi
             aria-label={`关闭「${win.title}」`}
             title="关闭"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
               <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
             </svg>
           </button>
