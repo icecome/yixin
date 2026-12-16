@@ -1,0 +1,112 @@
+/* MarkdownEditor：普通 Markdown 纯文本写作区。
+ *
+ * 没有任何纸张网格变量：不画界栏、不按字格切行、不计算每行字数。
+ * 文字由 textarea 原生排版，行高、字号由 JSX 内联下发。
+ */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  padding: 4px;
+  height: 40px;
+  box-sizing: border-box;
+  background: var(--notes-capsule-bg, var(--bg-subtle));
+  border: 1px solid var(--notes-capsule-border, var(--border));
+  border-radius: var(--radius-pill, 16px);
+  box-shadow: var(--notes-capsule-shadow, none);
+}
+
+.toolButton {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill, 16px);
+  background: transparent;
+  color: var(--notes-ink, var(--text-primary));
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toolButton:hover:not(:disabled) {
+  background: var(--notes-capsule-hover, var(--bg-surface));
+}
+
+.toolButton[aria-pressed='true'] {
+  background: var(--notes-accent-soft, var(--accent-soft));
+  color: var(--notes-accent, var(--accent));
+}
+
+.toolButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.toolButton:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--notes-focus-ring, var(--accent));
+}
+
+.toolButton svg {
+  width: 18px;
+  height: 18px;
+}
+
+.paper {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+  background: var(--notes-paper-bg, #fff);
+}
+
+.textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  padding: 8px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--notes-ink, var(--text-primary));
+  font-family: var(--font-letter, 'Noto Serif SC', 'Songti SC', serif);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* 原生滚动条隐藏：正文的 3px 滚动条由 ComposePage 在窗口右缘自绘（OverlayScrollbars） */
+  scrollbar-width: none;
+}
+
+.textarea::-webkit-scrollbar {
+  display: none;
+}
+
+.textarea::placeholder {
+  color: var(--notes-ink-tertiary, var(--text-secondary));
+}
+
+.textarea:focus-visible {
+  box-shadow: none;
+}
+
+.error {
+  margin: 0;
+  padding: 4px 0;
+  color: var(--color-danger, #b3261e);
+  font-size: 12px;
+}
