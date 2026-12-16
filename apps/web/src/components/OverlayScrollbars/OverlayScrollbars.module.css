@@ -1,0 +1,47 @@
+/* 自绘滚动条：3px 浮层，贴宿主右缘，不占布局宽度。
+ * 轨道与滑块的颜色取自写信页的 --notes-* 令牌（notes-theme.css），
+ * 未命中令牌时回退到通用的次要文字色。 */
+
+.track {
+  position: absolute;
+  right: 0;
+  z-index: 6;
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+  touch-action: none;
+  /* 命中区比可见的 3px 宽：鼠标落在轨道左右 5px 内都能抓住，视觉上仍是 3px */
+  cursor: default;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+/* 命中区向两侧多伸 6px，但不能超出宿主右缘：宿主（AppWindow .body）是
+   overflow:auto，伪元素伸到 1307px（> 窗口右缘 1303px）会让它多出 6px 横向滚动。
+   只向左伸，右边与轨道对齐。 */
+.track::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 -6px;
+}
+
+.track[data-visible='true'] {
+  opacity: 1;
+}
+
+.thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  border-radius: 2px;
+  background: var(--notes-ink-tertiary, var(--text-secondary, #8a8a8f));
+  opacity: 0.5;
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+
+.track:hover .thumb,
+.track[data-dragging='true'] .thumb {
+  background: var(--notes-ink-secondary, var(--text-secondary, #5c5c61));
+  opacity: 0.95;
+}
