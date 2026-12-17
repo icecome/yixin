@@ -1,0 +1,937 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yixin 一屏桌面启动器 · 交互预览</title>
+<style>
+/* ===== 令牌真源：取自 04-自有项目设计方案稿.md 第五章与附录 A ===== */
+:root {
+  /* 基础色 */
+  --color-label:            #000000;
+  --color-label-strong:     rgba(60, 60, 67, .82);
+  --color-label-secondary:  rgba(60, 60, 67, .6);
+  --color-label-tertiary:   rgba(60, 60, 67, .3);
+  --color-separator:        rgba(60, 60, 67, .29);
+  --color-fill:             rgba(120, 120, 128, .2);
+  --color-fill-soft:        rgba(120, 120, 128, .12);
+  --color-bg:               #FFFFFF;
+  --color-bg-secondary:     #F2F2F7;
+  --color-window-bg:        #ECECEC;
+  --color-blue:             #007AFF;
+  --color-green:            #34C759;
+  --color-orange:           #FF9500;
+  --color-red:              #FF3B30;
+  --color-teal:             #5AC8FA;
+  --color-success-deep:     #1E7B34;
+  --color-warning-deep:     #8A5000;
+  --color-danger-deep:      #D70015;
+  --color-info-deep:        #0062CC;
+  --color-wallpaper-veil:   rgba(0, 0, 0, .06);
+  --color-scrim:            rgba(0, 0, 0, .16);
+
+  /* 语义色 */
+  --surface-canvas:    var(--color-bg-secondary);
+  --surface-icon:      var(--color-bg);
+  --surface-raised:    var(--color-bg);
+  --surface-scrim:     var(--color-scrim);
+  --text-primary:      var(--color-label);
+  --text-label:        var(--color-label-strong);
+  --text-secondary:    var(--color-label-secondary);
+  --text-tertiary:     var(--color-label-tertiary);
+  --text-on-accent:    var(--color-bg);
+  --border-separator:  var(--color-separator);
+  --border-control:    var(--color-label-secondary);
+  --brand-primary:     var(--color-blue);
+  --state-success:     var(--color-green);
+  --state-warning:     var(--color-orange);
+  --state-danger:      var(--color-red);
+  --state-info:        var(--color-teal);
+  --on-success:        var(--color-success-deep);
+  --on-warning:        var(--color-warning-deep);
+  --on-danger:         var(--color-danger-deep);
+  --on-info:           var(--color-info-deep);
+  --icon-bg-neutral:   rgba(120, 120, 128, .12);
+  --icon-bg-blue:      rgba(0, 122, 255, .12);
+  --icon-bg-green:     rgba(52, 199, 89, .12);
+  --icon-bg-orange:    rgba(255, 149, 0, .12);
+  --icon-bg-red:       rgba(255, 59, 48, .12);
+  --icon-bg-teal:      rgba(90, 200, 250, .12);
+
+  /* 组件色 */
+  --wallpaper-veil:    var(--color-wallpaper-veil);
+  --dock-surface:      var(--glass-chrome-bg);
+  --dock-icon-color:   var(--text-primary);
+  --dock-icon-bg-active: var(--icon-bg-blue);
+  --grid-icon-bg:      var(--surface-icon);
+  --grid-icon-label:   var(--text-label);
+  --grid-icon-active:  var(--brand-primary);
+  --widget-surface:    var(--glass-floating-bg);
+  --widget-value:      var(--text-primary);
+  --widget-caption:    var(--text-label);
+  --widget-divider:    var(--color-separator);
+  --icon-stroke:       var(--text-primary);
+
+  /* 圆角 */
+  --radius-icon:   16px;
+  --radius-card:   16px;
+  --radius-button: 12px;
+  --radius-input:  10px;
+  --radius-alert:  14px;
+  --radius-sheet:  16px;
+  --radius-pill:   9999px;
+  --radius-window: 28px;
+  --radius-dock:   22px;
+  --grid-icon-radius: var(--radius-icon);
+  --dock-radius:      var(--radius-dock);
+  --widget-radius:    var(--radius-card);
+
+  /* 间距与几何（飞牛基线，数值不改） */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px;
+  --geo-canvas-ratio:  1.9;
+  --geo-outer-margin:  16px;
+  --geo-dock-width:    76px;
+  --geo-icon-size:     64px;
+  --geo-column-gap:    120px;
+  --geo-row-gap:       88px;
+  --geo-widget-offset: 16px;
+  --geo-widget-cols:   4;
+  --grid-label-gap: 8px;
+  --widget-padding: 16px;
+  --touch-min: 44px;
+  --divider-width: 1px;
+
+  /* 排版 */
+  --font-system: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif;
+  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600; --weight-bold: 700;
+  --type-large-title: 26px; --type-title-1: 22px; --type-title-2: 17px;
+  --type-title-3: 15px; --type-headline: 13px; --type-body: 13px;
+  --type-callout: 12px; --type-subheadline: 11px; --type-footnote: 10px;
+  --tracking-label: 0;
+
+  /* 动效 */
+  --duration-micro: 120ms; --duration-base: 200ms; --duration-expand: 280ms;
+  --duration-enter: 300ms; --duration-spring: 300ms;
+  --ease-base: cubic-bezier(.25, .1, .25, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --ease-enter: cubic-bezier(0, 0, .58, 1);
+  --ease-exit: cubic-bezier(.42, 0, 1, 1);
+
+  /* 阴影 */
+  --shadow-card:    0 1px 3px rgba(0, 0, 0, .12);
+  --shadow-raised:  0 4px 6px rgba(0, 0, 0, .10);
+  --shadow-popover: 0 10px 20px rgba(0, 0, 0, .12);
+  --shadow-scrim:   0 20px 40px rgba(0, 0, 0, .15);
+
+  /* 交互态 */
+  --state-hover-bg: var(--color-fill-soft);
+  --state-selected-bg: var(--icon-bg-blue);
+  --state-pressed-scale: .96;
+  --state-loading-opacity: .6;
+  --state-focus-ring: 2px solid var(--brand-primary);
+
+  /* 玻璃专项：只有 24px / 28px 两档 */
+  --glass-chrome-bg:       rgba(255, 255, 255, .72);
+  --glass-chrome-blur:     24px;
+  --glass-chrome-saturate: 180%;
+  --glass-floating-bg:     rgba(255, 255, 255, .78);
+  --glass-floating-blur:   28px;
+  --glass-floating-saturate: 180%;
+  --glass-border:          rgba(255, 255, 255, .5);
+  --glass-border-width:    0.5px;
+  --glass-shadow:          0 6px 20px rgba(0, 0, 0, .13);
+
+  /* 九层 z-index */
+  --z-wallpaper: 0; --z-desktop: 1; --z-window: 2; --z-dock: 3;
+  --z-scrim: 4; --z-menu: 5; --z-dialog: 6; --z-context: 7; --z-toast: 8;
+  --z-orient: 9;
+
+  /* 本预览的布局尺寸（非视觉真值，仅承载示意内容） */
+  --widget-width: 480px;
+  --window-width: 440px;
+  --window-height: 320px;
+  --window-top: 16%;
+  --panel-width: 420px;
+  --context-min-width: 180px;
+  /* 列优先网格行数：初始化默认值，加载与缩放时按一屏容量实测重算 */
+  --rows: 4;
+
+  /* 内联壁纸占位色（明亮浅蓝白，无紫粉、无渐变） */
+  --wp-base: #F7FAFF;
+  --wp-shape-a: #EAF3FF;
+  --wp-shape-b: #DCEBFA;
+  --wp-shape-c: #CCE0F5;
+}
+
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body {
+  font-family: var(--font-system);
+  font-size: var(--type-body);
+  color: var(--text-primary);
+  background: var(--wp-base);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: var(--state-focus-ring); outline-offset: var(--space-1); }
+
+/* ===== 画布：definite width + height:auto + aspect-ratio 反推（P0 修订写法） ===== */
+.shell {
+  position: relative;
+  width: min(100vw, calc(100vh * var(--geo-canvas-ratio)));
+  width: min(100vw, calc(100dvh * var(--geo-canvas-ratio)));
+  height: auto;
+  aspect-ratio: var(--geo-canvas-ratio) / 1;
+  max-height: 100vh;
+  max-height: 100dvh;
+  margin-inline: auto;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--surface-canvas);
+}
+
+/* ① 壁纸底 + ② 功能遮罩：绝对定位、不接收指针事件 */
+.wallpaper { position: absolute; inset: 0; z-index: var(--z-wallpaper); width: 100%; height: 100%; pointer-events: none; }
+.wallpaperMask { position: absolute; inset: 0; z-index: var(--z-wallpaper); background: var(--wallpaper-veil); pointer-events: none; }
+.wp-base { fill: var(--wp-base); }
+.wp-a { fill: var(--wp-shape-a); }
+.wp-b { fill: var(--wp-shape-b); }
+.wp-c { fill: var(--wp-shape-c); }
+
+/* ③ 左侧 Dock：玻璃框架层之一（24px 档） */
+.rail {
+  position: absolute;
+  left: var(--geo-outer-margin);
+  top: var(--geo-outer-margin);
+  bottom: var(--geo-outer-margin);
+  width: var(--geo-dock-width);
+  z-index: var(--z-dock);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  background: var(--glass-chrome-bg);
+  backdrop-filter: saturate(var(--glass-chrome-saturate)) blur(var(--glass-chrome-blur));
+  -webkit-backdrop-filter: saturate(var(--glass-chrome-saturate)) blur(var(--glass-chrome-blur));
+  border: var(--glass-border-width) solid var(--glass-border);
+  border-radius: var(--dock-radius);
+  box-shadow: var(--glass-shadow);
+}
+.railBrand, .railFoot {
+  width: var(--touch-min); height: var(--touch-min);
+  display: grid; place-items: center; flex: none;
+}
+.railBrand svg, .railFoot svg { width: var(--space-6); height: var(--space-6); }
+.railItems, .railWindows { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); width: 100%; }
+.railWindows { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; }
+.railWindows:empty { display: none; }
+.railDivider { width: var(--space-6); height: var(--divider-width); background: var(--border-separator); flex: none; }
+.railButton {
+  position: relative;
+  width: var(--touch-min); height: var(--touch-min);
+  display: grid; place-items: center;
+  border: 0; border-radius: var(--radius-button);
+  background: transparent;
+  transition: background var(--duration-micro) var(--ease-base), transform var(--duration-spring) var(--ease-spring);
+}
+.railButton svg { width: var(--space-6); height: var(--space-6); stroke: var(--dock-icon-color); }
+.railButton:hover { background: var(--state-hover-bg); transform: translateY(calc(var(--divider-width) * -1)); }
+.railButton:active { transform: scale(var(--state-pressed-scale)); }
+.railButton[data-active="true"] { background: var(--dock-icon-bg-active); }
+.railButton[data-active="true"] svg { stroke: var(--brand-primary); }
+.runningDot {
+  position: absolute; left: 50%; bottom: var(--space-1);
+  width: var(--space-2); height: var(--space-2);
+  margin-left: calc(var(--space-2) / -2);
+  border-radius: var(--radius-pill); background: var(--brand-primary);
+}
+.railFoot { margin-top: auto; border-radius: var(--radius-pill); background: var(--icon-bg-neutral); }
+
+/* ④ 左上图标网格：实底内容层，无玻璃 */
+.stage {
+  position: absolute; inset: 0;
+  z-index: var(--z-desktop);
+  padding: var(--space-4) var(--space-4) var(--space-4)
+           calc(var(--geo-outer-margin) + var(--geo-dock-width) + var(--space-6));
+  pointer-events: none;
+}
+/* 列优先：从上到下排满一列，再到下一列；行数取一屏可容纳值（实测见自检） */
+.grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--rows), var(--geo-icon-size));
+  grid-auto-columns: var(--geo-icon-size);
+  column-gap: clamp(88px, var(--geo-column-gap), 120px);
+  row-gap: var(--geo-row-gap);
+  justify-content: start;
+  align-content: start;
+  overflow: hidden;
+  pointer-events: auto;
+}
+.cell { width: var(--geo-icon-size); display: flex; flex-direction: column; align-items: center; gap: var(--grid-label-gap); }
+.iconTile {
+  width: var(--geo-icon-size); height: var(--geo-icon-size);
+  display: grid; place-items: center;
+  border: var(--divider-width) solid var(--border-separator);
+  border-radius: var(--grid-icon-radius);
+  background: var(--grid-icon-bg);
+  transition: transform var(--duration-micro) var(--ease-base), box-shadow var(--duration-micro) var(--ease-base);
+}
+.iconTile svg { width: var(--space-6); height: var(--space-6); fill: none; stroke: var(--icon-stroke); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.iconTile:hover { transform: translateY(calc(var(--space-1) / -2)); box-shadow: var(--shadow-raised); }
+.iconTile:active { transform: scale(var(--state-pressed-scale)); }
+.iconTile:focus-visible { outline: var(--state-focus-ring); outline-offset: var(--space-1); }
+.iconLabel {
+  max-width: var(--geo-icon-size);
+  color: var(--grid-icon-label);
+  font-size: var(--type-subheadline);
+  letter-spacing: var(--tracking-label);
+  line-height: 15px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ⑤ 右上状态浮层：玻璃框架层之一（28px 档），只读 4 格 */
+.status {
+  position: absolute;
+  top: var(--geo-widget-offset); right: var(--geo-widget-offset);
+  z-index: var(--z-dock);
+  width: min(var(--widget-width), 52%);
+  display: grid;
+  grid-template-columns: repeat(var(--geo-widget-cols), 1fr);
+  align-items: stretch;
+  padding: var(--widget-padding);
+  background: var(--glass-floating-bg);
+  backdrop-filter: saturate(var(--glass-floating-saturate)) blur(var(--glass-floating-blur));
+  -webkit-backdrop-filter: saturate(var(--glass-floating-saturate)) blur(var(--glass-floating-blur));
+  border: var(--glass-border-width) solid var(--glass-border);
+  border-radius: var(--widget-radius);
+  box-shadow: var(--glass-shadow);
+}
+.widgetCell { display: flex; flex-direction: column; gap: var(--space-1); padding: 0 var(--space-2); min-width: 0; }
+.widgetCell + .widgetCell { border-left: var(--divider-width) solid var(--widget-divider); }
+.widgetCaption {
+  color: var(--widget-caption);
+  font-size: var(--type-headline);
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.widgetValue { color: var(--widget-value); font-size: var(--type-title-2); line-height: 22px; }
+.widgetCell[data-empty="true"] .widgetValue { color: var(--text-tertiary); }
+
+/* ⑥ 窗口浮层：z 在网格之上、Dock / 状态浮层之下 */
+.layer { position: absolute; inset: 0; z-index: var(--z-window); pointer-events: none; overflow: hidden; }
+.window {
+  position: absolute;
+  left: max(var(--geo-outer-margin), calc(50% - var(--window-width) / 2));
+  top: var(--window-top);
+  width: var(--window-width); height: var(--window-height);
+  display: flex; flex-direction: column;
+  border-radius: var(--radius-window);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+  overflow: hidden;
+  pointer-events: auto;
+  animation: windowIn var(--duration-enter) var(--ease-enter);
+}
+@keyframes windowIn { from { opacity: 0; transform: translateY(var(--space-3)); } to { opacity: 1; transform: none; } }
+.titleBar {
+  height: var(--touch-min);
+  flex: none;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--space-4);
+  background: var(--glass-chrome-bg);
+  backdrop-filter: saturate(var(--glass-chrome-saturate)) blur(var(--glass-chrome-blur));
+  -webkit-backdrop-filter: saturate(var(--glass-chrome-saturate)) blur(var(--glass-chrome-blur));
+  border: var(--glass-border-width) solid var(--glass-border);
+  border-radius: var(--radius-window) var(--radius-window) 0 0;
+}
+.titleText { font-size: var(--type-title-3); color: var(--text-primary); }
+.closeButton {
+  width: var(--space-6); height: var(--space-6);
+  display: grid; place-items: center;
+  border: 0; border-radius: var(--radius-pill);
+  background: transparent;
+  transition: background var(--duration-micro) var(--ease-base), transform var(--duration-spring) var(--ease-spring);
+}
+.closeButton:hover { background: var(--state-hover-bg); }
+.closeButton:active { transform: scale(var(--state-pressed-scale)); }
+.closeButton svg { width: var(--space-4); height: var(--space-4); stroke: var(--text-primary); stroke-width: 1.8; fill: none; }
+.windowBody {
+  flex: 1; padding: var(--space-6);
+  background: var(--surface-raised);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+.windowBody svg { width: var(--space-8); height: var(--space-8); stroke: var(--grid-icon-active); stroke-width: 1.4; fill: none; }
+.windowBody p { margin: 0; color: var(--text-label); font-size: var(--type-body); }
+.windowBody small { color: var(--text-tertiary); font-size: var(--type-footnote); }
+
+/* 启动菜单：实色面板 + 半透明遮罩（遮罩不是第四处玻璃，无 backdrop-filter） */
+.scrim {
+  position: fixed; inset: 0;
+  z-index: var(--z-scrim);
+  background: var(--surface-scrim);
+  animation: fadeIn var(--duration-base) var(--ease-base);
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.launchOverlay { position: fixed; inset: 0; z-index: var(--z-menu); pointer-events: none; }
+.panel {
+  position: absolute; left: 50%; top: 20%;
+  width: min(var(--panel-width), calc(100% - 2 * var(--geo-outer-margin)));
+  transform: translateX(-50%);
+  padding: var(--space-5);
+  border-radius: var(--radius-sheet);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+  pointer-events: auto;
+  animation: panelIn var(--duration-enter) var(--ease-enter);
+}
+@keyframes panelIn { from { opacity: 0; transform: translate(-50%, var(--space-3)); } to { opacity: 1; transform: translate(-50%, 0); } }
+.panelTitle { margin: 0 0 var(--space-4); font-size: var(--type-title-3); color: var(--text-primary); }
+.searchInput {
+  width: 100%; height: var(--touch-min);
+  padding: 0 var(--space-3);
+  border: var(--divider-width) solid var(--border-control);
+  border-radius: var(--radius-input);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: var(--type-body);
+}
+.searchInput::placeholder { color: var(--text-tertiary); }
+.panelGrid {
+  display: grid;
+  grid-template-columns: repeat(4, var(--geo-icon-size));
+  column-gap: var(--space-5);
+  row-gap: var(--space-4);
+  justify-content: start;
+  margin-top: var(--space-4);
+  max-height: 46vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.panelItem {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-1);
+  border: 0; background: transparent; padding: 0;
+  border-radius: var(--radius-button);
+}
+.panelItem:hover { background: var(--state-hover-bg); }
+.panelItem:active { transform: scale(var(--state-pressed-scale)); }
+.panelItem .iconTile { pointer-events: none; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-button); }
+.empty { margin: var(--space-5) 0 0; color: var(--text-label); font-size: var(--type-body); }
+
+/* 右键菜单：实底面板，危险项文字 + 文案双载体 */
+.menu {
+  position: fixed;
+  z-index: var(--z-context);
+  min-width: var(--context-min-width);
+  padding: var(--space-1);
+  border-radius: var(--radius-card);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+  animation: panelIn var(--duration-enter) var(--ease-enter);
+}
+.menuItem {
+  display: flex; align-items: center; gap: var(--space-2);
+  width: 100%; padding: var(--space-2) var(--space-3);
+  border: 0; border-radius: var(--radius-button);
+  background: transparent; text-align: left;
+  font-size: var(--type-body);
+  transition: background var(--duration-micro) var(--ease-base);
+}
+.menuItem:hover { background: var(--state-hover-bg); }
+.menuItem:active { transform: translateX(var(--divider-width)); }
+.menuItem svg { width: var(--space-4); height: var(--space-4); stroke: var(--text-primary); stroke-width: 1.6; fill: none; }
+.menuItemDanger { color: var(--on-danger); }
+.menuItemDanger svg { stroke: var(--on-danger); }
+
+/* Toast */
+.toast {
+  position: fixed; left: 50%; bottom: var(--space-6);
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  max-width: 80vw;
+  padding: var(--space-3) var(--space-4);
+  border: var(--divider-width) solid var(--border-separator);
+  border-radius: var(--radius-alert);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-primary);
+  font-size: var(--type-body);
+  animation: panelIn var(--duration-enter) var(--ease-enter);
+}
+
+/* 竖屏提示层：默认隐藏，仅竖屏显示 */
+.rotateHint {
+  position: fixed; inset: 0;
+  z-index: var(--z-orient);
+  display: none;
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--space-4);
+  background: var(--surface-canvas);
+  color: var(--text-primary);
+  font-size: var(--type-title-3);
+}
+.rotateHint svg { width: var(--space-8); height: var(--space-8); stroke: var(--brand-primary); stroke-width: 1.5; fill: none; }
+@media (orientation: portrait) { .rotateHint { display: flex; } }
+.rotateHint.forceShow { display: flex; }
+
+/* reduce 降级：动画与过渡关闭，不靠优先级覆盖 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-name: none;
+    animation-duration: 0.01ms;
+    transition-property: none;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
+}
+
+/* 自检输出：正常预览不可见 */
+#selfcheck { position: fixed; left: -99999px; top: 0; z-index: -1; }
+</style>
+</head>
+<body>
+<div class="shell desktop-root" id="shell">
+  <!-- ① 壁纸底：内联 SVG 几何图案，中性蓝灰，无外部图片、无渐变 -->
+  <svg class="wallpaper" viewBox="0 0 1900 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <rect class="wp-base" x="0" y="0" width="1900" height="1000"/>
+    <circle class="wp-b" cx="1620" cy="180" r="220"/>
+    <circle class="wp-a" cx="1480" cy="820" r="300"/>
+    <circle class="wp-c" cx="980" cy="980" r="180"/>
+    <path class="wp-a" d="M0 690 L420 420 L760 620 L1120 300 L1540 540 L1900 360 L1900 1000 L0 1000 Z"/>
+    <path class="wp-b" d="M0 860 L380 640 L720 820 L1080 560 L1420 760 L1900 580 L1900 1000 L0 1000 Z"/>
+  </svg>
+  <!-- ② 功能遮罩：固定中性令牌，无暗色分支 -->
+  <div class="wallpaperMask"></div>
+
+  <!-- ③ 左侧 Dock：玻璃框架层 1/3 -->
+  <nav class="rail" aria-label="系统栏">
+    <span class="railBrand" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--brand-primary)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/>
+        <rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/>
+      </svg>
+    </span>
+    <div class="railItems">
+      <button class="railButton" id="launchButton" type="button" aria-label="打开启动菜单" title="启动菜单">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round"><circle cx="5" cy="5" r="1.6"/><circle cx="12" cy="5" r="1.6"/><circle cx="19" cy="5" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/><circle cx="5" cy="19" r="1.6"/><circle cx="12" cy="19" r="1.6"/><circle cx="19" cy="19" r="1.6"/></svg>
+      </button>
+    </div>
+    <div class="railDivider" aria-hidden="true"></div>
+    <div class="railWindows" id="railWindows" aria-label="运行中的应用"></div>
+    <span class="railFoot" aria-label="账户">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--text-primary)" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+    </span>
+  </nav>
+
+  <!-- ④ 左上图标网格：实底内容层 -->
+  <main class="stage">
+    <div class="grid" id="grid" role="grid" aria-label="应用图标"></div>
+  </main>
+
+  <!-- ⑤ 右上状态浮层：玻璃框架层 2/3，只读示意，全部标注示例 -->
+  <aside class="status" id="status" aria-hidden="true">
+    <div class="widgetCell"><span class="widgetCaption">在途</span><span class="widgetValue">示例</span></div>
+    <div class="widgetCell"><span class="widgetCaption">预计</span><span class="widgetValue">示例</span></div>
+    <div class="widgetCell"><span class="widgetCaption">连接状态</span><span class="widgetValue">示例</span></div>
+    <div class="widgetCell" data-empty="true"><span class="widgetCaption">备用</span><span class="widgetValue">—</span></div>
+  </aside>
+
+  <!-- ⑥ 窗口浮层：内含玻璃框架层 3/3（titleBar） -->
+  <div class="layer" id="layer"></div>
+</div>
+
+<!-- 浮层：菜单 / 提示 / 竖屏 -->
+<div id="overlays"></div>
+<div class="rotateHint" id="rotateHint" role="status" aria-live="polite">
+  <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 2h8"/><path d="M12 9v5"/><path d="M9.5 11.5L12 9l2.5 2.5"/></svg>
+  <span>请旋转设备至横屏</span>
+</div>
+<pre id="selfcheck" hidden></pre>
+
+<script>
+(function () {
+  'use strict';
+
+  var ICONS = {
+    folder: '<path d="M3 7h6l2 2h10v10H3z"/><path d="M3 7V5h6l2 2"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 18l5-5 4 4 3-3 4 4"/>',
+    download: '<path d="M12 3v12"/><path d="M8 11l4 4 4-4"/><path d="M4 19h16"/>',
+    play: '<circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/>',
+    note: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h4"/><path d="M9 13h7M9 17h5"/>',
+    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
+    cloud: '<path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z"/><path d="M12 11v5M10 14l2 2 2-2"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/>',
+    music: '<path d="M9 18V6l11-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+    open: '<path d="M8 4H4v16h16v-4"/><path d="M14 4h6v6M20 4l-9 9"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'
+  };
+
+  var APPS = [
+    { id: 'files',    name: '文件管理', icon: 'folder',   tint: '--icon-bg-blue' },
+    { id: 'photos',   name: '相册',     icon: 'image',    tint: '--icon-bg-teal' },
+    { id: 'download', name: '下载中心', icon: 'download', tint: '--icon-bg-green' },
+    { id: 'player',   name: '影音播放', icon: 'play',     tint: '--icon-bg-orange' },
+    { id: 'note',     name: '记事本',   icon: 'note',     tint: '--icon-bg-neutral' },
+    { id: 'settings', name: '系统设置', icon: 'gear',     tint: '--icon-bg-neutral' },
+    { id: 'backup',   name: '备份中心', icon: 'cloud',    tint: '--icon-bg-blue' },
+    { id: 'remote',   name: '远程访问', icon: 'link',     tint: '--icon-bg-teal' },
+    { id: 'calendar', name: '日历',     icon: 'calendar', tint: '--icon-bg-red' },
+    { id: 'music',    name: '音乐',     icon: 'music',    tint: '--icon-bg-orange' },
+    { id: 'terminal', name: '终端',     icon: 'terminal', tint: '--icon-bg-neutral' },
+    { id: 'about',    name: '关于',     icon: 'info',     tint: '--icon-bg-green' }
+  ];
+
+  var apps = APPS.slice();
+  var openWindows = [];
+  var overlays = document.getElementById('overlays');
+  var grid = document.getElementById('grid');
+  var layer = document.getElementById('layer');
+  var railWindows = document.getElementById('railWindows');
+  var launchButton = document.getElementById('launchButton');
+  var rotateHint = document.getElementById('rotateHint');
+  var toastTimer = null;
+
+  function svg(paths, cls) {
+    return '<svg class="' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + paths + '</svg>';
+  }
+
+  function appById(id) {
+    for (var i = 0; i < apps.length; i++) { if (apps[i].id === id) return apps[i]; }
+    return null;
+  }
+
+  function toast(message) {
+    var old = overlays.querySelector('.toast');
+    if (old) old.remove();
+    var node = document.createElement('div');
+    node.className = 'toast';
+    node.setAttribute('role', 'status');
+    node.textContent = message;
+    overlays.appendChild(node);
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { node.remove(); toastTimer = null; }, 2600);
+  }
+
+  /* 一屏列优先行数：按 .stage 可用高度重算，图标 64px、行距 88px 令牌不改 */
+  function fitColumns() {
+    var stage = document.querySelector('.stage');
+    var style = getComputedStyle(stage);
+    var avail = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    var tile = parseFloat(getComputedStyle(grid).getPropertyValue('--geo-icon-size'));
+    var gap = parseFloat(getComputedStyle(grid).getPropertyValue('--geo-row-gap'));
+    var cellHeight = parseFloat(getComputedStyle(document.querySelector('.cell')).height) || (tile + 8 + 15);
+    var rows = Math.max(2, Math.floor((avail + gap) / (cellHeight + gap)));
+    grid.style.setProperty('--rows', String(Math.min(rows, 12)));
+  }
+
+  function renderGrid() {
+    grid.textContent = '';
+    apps.forEach(function (app) {
+      var cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.setAttribute('role', 'row');
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'iconTile';
+      button.dataset.appId = app.id;
+      button.setAttribute('aria-label', app.name);
+      button.setAttribute('role', 'gridcell');
+      button.style.background = 'var(' + app.tint + ')';
+      button.innerHTML = svg(ICONS[app.icon], 'tileIcon');
+      var label = document.createElement('span');
+      label.className = 'iconLabel';
+      label.textContent = app.name;
+      cell.appendChild(button);
+      cell.appendChild(label);
+      grid.appendChild(cell);
+      button.addEventListener('click', function () { openApp(app.id); });
+      button.addEventListener('contextmenu', function (event) {
+        event.preventDefault();
+        showContextMenu(event.clientX, event.clientY, app);
+      });
+    });
+  }
+
+  function openApp(id) {
+    var app = appById(id);
+    if (!app) return;
+    var existing = openWindows.filter(function (w) { return w.id === id; })[0];
+    if (existing) { focusWindow(existing.id); return; }
+    var win = document.createElement('section');
+    win.className = 'window';
+    win.dataset.windowId = id;
+    win.setAttribute('aria-label', app.name);
+    win.innerHTML =
+      '<div class="titleBar">' +
+        '<span class="titleText">' + app.name + '</span>' +
+        '<button class="closeButton" type="button" aria-label="关闭' + app.name + '">' + svg(ICONS.close) + '</button>' +
+      '</div>' +
+      '<div class="windowBody">' + svg(ICONS[app.icon]) +
+        '<p>示例内容 · ' + app.name + '</p><small>占位内容，不代表真实业务数据</small>' +
+      '</div>';
+    layer.appendChild(win);
+    openWindows.push({ id: id, node: win });
+    win.querySelector('.closeButton').addEventListener('click', function () { closeWindow(id); });
+    renderRailWindows();
+  }
+
+  function focusWindow(id) {
+    openWindows.forEach(function (w) {
+      w.node.style.outline = (w.id === id) ? 'var(--state-focus-ring)' : '';
+    });
+  }
+
+  function closeWindow(id) {
+    openWindows = openWindows.filter(function (w) {
+      if (w.id === id) { w.node.remove(); return false; }
+      return true;
+    });
+    renderRailWindows();
+  }
+
+  function renderRailWindows() {
+    railWindows.textContent = '';
+    openWindows.forEach(function (w) {
+      var app = appById(w.id);
+      if (!app) return;
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'railButton';
+      button.dataset.active = 'true';
+      button.dataset.appId = w.id;
+      button.setAttribute('aria-label', '聚焦' + app.name);
+      button.innerHTML = svg(ICONS[app.icon]) + '<span class="runningDot" aria-hidden="true"></span>';
+      button.addEventListener('click', function () { focusWindow(w.id); });
+      railWindows.appendChild(button);
+    });
+  }
+
+  function closeMenus() {
+    var menu = overlays.querySelector('.menu');
+    if (menu) menu.remove();
+    closeLaunchMenu();
+  }
+
+  function showContextMenu(x, y, app) {
+    closeMenus();
+    var menu = document.createElement('div');
+    menu.className = 'menu';
+    menu.setAttribute('role', 'menu');
+    var left = Math.min(x, window.innerWidth - 200);
+    var top = Math.min(y, window.innerHeight - 180);
+    menu.style.left = Math.max(0, left) + 'px';
+    menu.style.top = Math.max(0, top) + 'px';
+    menu.innerHTML =
+      '<button class="menuItem" type="button" data-action="open" role="menuitem">' + svg(ICONS.open) + '<span>打开</span></button>' +
+      '<button class="menuItem" type="button" data-action="about" role="menuitem">' + svg(ICONS.info) + '<span>关于</span></button>' +
+      '<button class="menuItem menuItemDanger" type="button" data-action="delete" role="menuitem">' + svg(ICONS.trash) + '<span>永久删除</span></button>';
+    overlays.appendChild(menu);
+    menu.querySelector('[data-action="open"]').addEventListener('click', function () { closeMenus(); openApp(app.id); });
+    menu.querySelector('[data-action="about"]').addEventListener('click', function () {
+      closeMenus(); toast('关于「' + app.name + '」：本预览为交互示意');
+    });
+    menu.querySelector('[data-action="delete"]').addEventListener('click', function () {
+      closeMenus(); deleteApp(app);
+    });
+  }
+
+  function deleteApp(app) {
+    apps = apps.filter(function (a) { return a.id !== app.id; });
+    closeWindow(app.id);
+    renderGrid();
+    toast('已永久删除「' + app.name + '」（演示操作，刷新可恢复）');
+  }
+
+  function openLaunchMenu() {
+    closeMenus();
+    var scrim = document.createElement('div');
+    scrim.className = 'scrim';
+    scrim.id = 'launchScrim';
+    var overlay = document.createElement('div');
+    overlay.className = 'launchOverlay';
+    overlay.id = 'launchOverlay';
+    overlay.innerHTML =
+      '<section class="panel" role="dialog" aria-label="启动菜单">' +
+        '<h2 class="panelTitle">启动菜单</h2>' +
+        '<input class="searchInput" id="launchSearch" type="search" placeholder="搜索应用" aria-label="搜索应用">' +
+        '<div class="panelGrid" id="panelGrid"></div>' +
+      '</section>';
+    overlays.appendChild(scrim);
+    overlays.appendChild(overlay);
+    var input = overlay.querySelector('#launchSearch');
+    var panelGrid = overlay.querySelector('#panelGrid');
+
+    function renderPanel(query) {
+      panelGrid.textContent = '';
+      var q = (query || '').trim().toLowerCase();
+      var matches = apps.filter(function (a) { return a.name.toLowerCase().indexOf(q) !== -1; });
+      if (!matches.length) {
+        var empty = document.createElement('p');
+        empty.className = 'empty';
+        empty.textContent = '没有匹配的应用，请继续输入';
+        panelGrid.appendChild(empty);
+        return;
+      }
+      matches.forEach(function (app) {
+        var item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'panelItem';
+        item.setAttribute('aria-label', app.name);
+        item.innerHTML =
+          '<span class="iconTile" style="background:var(' + app.tint + ')">' + svg(ICONS[app.icon], 'tileIcon') + '</span>' +
+          '<span class="iconLabel">' + app.name + '</span>';
+        item.addEventListener('click', function () { closeLaunchMenu(); openApp(app.id); });
+        panelGrid.appendChild(item);
+      });
+    }
+    renderPanel('');
+    input.addEventListener('input', function () { renderPanel(input.value); });
+    scrim.addEventListener('click', closeLaunchMenu);
+  }
+
+  function closeLaunchMenu() {
+    var scrim = document.getElementById('launchScrim');
+    var overlay = document.getElementById('launchOverlay');
+    if (scrim) scrim.remove();
+    if (overlay) overlay.remove();
+  }
+
+  function updateOrientation() {
+    var portrait = window.innerWidth / window.innerHeight < 1;
+    if (portrait) rotateHint.classList.add('forceShow');
+    else rotateHint.classList.remove('forceShow');
+  }
+
+  document.addEventListener('click', function (event) {
+    if (!event.target.closest('.menu')) {
+      var menu = overlays.querySelector('.menu');
+      if (menu) menu.remove();
+    }
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') { closeMenus(); return; }
+    if (event.key === 'Enter' && document.activeElement && document.activeElement.classList.contains('iconTile')) {
+      openApp(document.activeElement.dataset.appId);
+    }
+  });
+  window.addEventListener('resize', function () { updateOrientation(); fitColumns(); });
+  launchButton.addEventListener('click', openLaunchMenu);
+
+  renderGrid();
+  fitColumns();
+  renderRailWindows();
+  updateOrientation();
+
+  /* 正常预览不跑自检；用 #selfcheck 打开时执行并写入隐藏 pre，便于无头浏览器核对 */
+  if (location.hash === '#selfcheck') {
+    var result = {};
+    var shell = document.getElementById('shell');
+    var rect = shell.getBoundingClientRect();
+    result.viewport = window.innerWidth + 'x' + window.innerHeight;
+    result.canvas = Math.round(rect.width) + 'x' + Math.round(rect.height);
+    result.canvasRatio = Number((rect.width / rect.height).toFixed(4));
+    result.pageNoScroll = document.documentElement.scrollWidth === document.documentElement.clientWidth &&
+      document.documentElement.scrollHeight === document.documentElement.clientHeight;
+    result.wallpaperBase = getComputedStyle(document.documentElement).getPropertyValue('--wp-base').trim();
+    result.wallpaperVeil = getComputedStyle(document.documentElement).getPropertyValue('--wallpaper-veil').trim();
+  result.maskBackground = getComputedStyle(document.querySelector('.wallpaperMask')).backgroundColor;
+    result.wallpaperShapeA = getComputedStyle(document.documentElement).getPropertyValue('--wp-shape-a').trim();
+    result.wallpaperShapeB = getComputedStyle(document.documentElement).getPropertyValue('--wp-shape-b').trim();
+    result.wallpaperShapeC = getComputedStyle(document.documentElement).getPropertyValue('--wp-shape-c').trim();
+
+    var stageRect = document.querySelector('.stage').getBoundingClientRect();
+    var gridRect = grid.getBoundingClientRect();
+    result.gridBox = {
+      x: Math.round(gridRect.x - stageRect.x),
+      y: Math.round(gridRect.y - stageRect.y),
+      w: Math.round(gridRect.width),
+      h: Math.round(gridRect.height),
+      fitsStage: gridRect.right <= stageRect.right && gridRect.bottom <= stageRect.bottom
+    };
+    var gridStyle = getComputedStyle(grid);
+    result.gridFlow = gridStyle.gridAutoFlow;
+    var tiles = grid.querySelectorAll('.iconTile');
+    result.tileCount = tiles.length;
+    var coords = Array.prototype.map.call(tiles, function (tile) {
+      var r = tile.getBoundingClientRect();
+      return [Math.round(r.left - gridRect.left), Math.round(r.top - gridRect.top)];
+    });
+    result.firstTile = coords[0];
+    result.secondTile = coords[1];
+    result.columnFirst = coords.length > 1 && coords[1][0] === coords[0][0] && coords[1][1] > coords[0][1];
+    result.domVisualOrder = coords.every(function (c, i) {
+      if (i === 0) return true;
+      var p = coords[i - 1];
+      return c[0] > p[0] || (c[0] === p[0] && c[1] > p[1]);
+    });
+    var allVisible = coords.every(function (c) {
+      return c[0] >= 0 && c[1] >= 0 && c[0] + parseInt(getComputedStyle(tiles[0]).width, 10) <= gridRect.width;
+    });
+    var tileH = parseInt(getComputedStyle(tiles[0]).height, 10);
+    result.allTilesInGrid = allVisible && coords.every(function (c) { return c[1] >= 0 && c[1] + tileH <= gridRect.height; });
+    result.rows = getComputedStyle(grid).getPropertyValue('--rows').trim();
+
+    var railBg = getComputedStyle(document.querySelector('.rail'));
+    var statusBg = getComputedStyle(document.querySelector('.status'));
+    result.railBlur = railBg.backdropFilter || railBg.webkitBackdropFilter;
+    result.railBlurWebkit = railBg.webkitBackdropFilter;
+    result.statusBlur = statusBg.backdropFilter || statusBg.webkitBackdropFilter;
+    result.statusBlurWebkit = statusBg.webkitBackdropFilter;
+    result.gridBlur = getComputedStyle(document.querySelector('.grid')).backdropFilter;
+    result.tileBlur = getComputedStyle(document.querySelector('.iconTile')).backdropFilter;
+
+    var label = getComputedStyle(document.querySelector('.iconLabel'));
+    result.label = { size: label.fontSize, color: label.color, tracking: label.letterSpacing };
+    result.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    openApp('files');
+    var titleBg = getComputedStyle(document.querySelector('.titleBar'));
+    result.titleBlur = titleBg.backdropFilter || titleBg.webkitBackdropFilter;
+    result.titleBlurWebkit = titleBg.webkitBackdropFilter;
+    result.bodyBlur = getComputedStyle(document.querySelector('.windowBody')).backdropFilter;
+    result.openWindowCount = document.querySelectorAll('.window').length;
+    result.runningDotCount = document.querySelectorAll('.runningDot').length;
+    closeWindow('files');
+    result.closedWindowCount = document.querySelectorAll('.window').length;
+    result.closedDotCount = document.querySelectorAll('.runningDot').length;
+
+    launchButton.click();
+    result.launchOpened = !!document.getElementById('launchOverlay');
+    var search = document.getElementById('launchSearch');
+    search.value = '相册';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    result.searchMatches = document.querySelectorAll('#panelGrid .panelItem').length;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    result.launchClosedByEsc = !document.getElementById('launchOverlay');
+
+    var firstTile = document.querySelector('.iconTile');
+    firstTile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 200 }));
+    result.contextOpened = !!overlays.querySelector('.menu');
+    result.contextDangerText = overlays.querySelector('.menuItemDanger span').textContent;
+    overlays.querySelector('.menuItemDanger').click();
+    result.deleteToast = overlays.querySelector('.toast').textContent;
+    result.gridCountAfterDelete = document.querySelectorAll('.grid .iconTile').length;
+
+    result.rotateHintDisplay = getComputedStyle(rotateHint).display;
+    document.getElementById('selfcheck').textContent = JSON.stringify(result);
+  }
+})();
+</script>
+</body>
+</html>
