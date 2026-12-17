@@ -43,19 +43,15 @@
 
 /* ═══ 标题栏工具条（挂载在 AppWindow 标题栏内）═══
  * 页面所有操作按钮都经 window-actions 通道送进窗口标题栏：
- * 新建便签、格式工具条、草稿恢复 / 丢弃、写作 / 预览切换、寄出；
- * 左栏折叠在标题栏左段（.windowActionsLeading，图标与标题之间）。 */
+ * 新建便签、格式工具条、写作 / 预览切换、寄出；
+ * 左栏折叠在标题栏左段（.windowActionsLeading，图标与标题之间）。
+ * 写作态与预览态共用同一个容器与同一顺序（新建 → 格式 → 写作/预览），
+ * 寄出只在预览态追加在末位，切换模式时前三个控件位置不动。 */
 .windowActions {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-}
-
-/* 写作态顶栏：格式条紧贴中栏分界，写作/预览切换靠右 */
-.windowActionsWrite {
-  flex: 1 1 auto;
-  justify-content: space-between;
 }
 
 .windowActionsLeading {
@@ -64,15 +60,10 @@
   gap: 4px;
 }
 
-/* 预览态窗口标题栏：写作 / 预览 切换在左，寄出推右端 */
+/* 无窗口壳时的页内兜底条用：把右半组动作推到条尾 */
 .actionsSpacer {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-.windowActionsPreview {
-  flex: 1 1 auto;
-  justify-content: space-between;
 }
 
 /* 无窗口壳时的页内兜底条：整组动作用同一份 windowActions 渲染在页顶，不参与滚动。 */
@@ -207,7 +198,7 @@
   z-index: var(--notes-z-toolbar);
   padding: 8px;
   border: 1px solid var(--notes-popover-border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--notes-popover-bg);
   box-shadow: var(--notes-popover-shadow);
   animation: formatPopoverIn var(--notes-dur-fast) var(--notes-ease-press);
@@ -243,7 +234,7 @@
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--notes-hairline);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--notes-toolbar-bg);
 }
 
@@ -269,7 +260,7 @@
   height: 26px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--notes-accent-ink);
   font-size: 12px;
@@ -371,7 +362,7 @@
   /* 圆角卡片 + 透明玻璃：材质层只留给侧栏，正文区保持实底 */
   margin: 10px 6px 10px 10px;
   border: 1px solid var(--notes-capsule-border);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--notes-capsule-bg);
   -webkit-backdrop-filter: blur(40px) saturate(180%);
   backdrop-filter: blur(40px) saturate(180%);
@@ -490,7 +481,7 @@
   height: 28px;
   padding: 0 6px 0 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--notes-ink);
   font-size: 13px;
@@ -533,7 +524,7 @@
   margin-left: auto;
   min-width: 18px;
   padding: 0 5px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--notes-count-pill-bg);
   color: var(--notes-ink-secondary);
   font-size: 11px;
@@ -567,7 +558,7 @@
   margin: 0 12px 8px;
   padding: 10px 12px;
   border: 1px solid var(--notes-hairline);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--notes-card-bg);
 }
 
@@ -596,7 +587,7 @@
   height: 32px;
   padding: 0 10px;
   border: 1px solid var(--notes-hairline);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--notes-capsule-bg);
   color: var(--notes-ink);
   font-size: 13px;
@@ -632,7 +623,7 @@
   height: 32px;
   padding: 0 10px;
   border: 1px solid var(--notes-sidebar-border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--notes-capsule-bg);
   color: var(--notes-ink);
   font-size: 13px;
@@ -700,7 +691,7 @@
 .draftAction:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--notes-focus-ring);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 
 /* ── 中：便签列表 ── */
@@ -783,7 +774,7 @@
   min-width: 0;
   padding: 7px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--notes-ink);
   text-align: left;
@@ -844,32 +835,23 @@
 
 /* ── 正文列：稿格高度链（canvas 是唯一滚动点）── */
 
-/* 写作态 · 编辑区顶部标题条：新建 → 格式 → 写作/预览（左对齐中栏分界线，右端发送）
- * 位于 .editorColumn 内：左栏折叠时正文列整体前移，标题条跟着平移。 */
-.editorTopBar {
-  /* 顶行不占额外空白带：下移一个行带起点，行带高度与左 / 中栏一致，
-   * 行带下沿不画任何横向分割线（与三栏内容同底）。 */
+/* 顶栏控件全部在窗口标题栏：正文列从窗口顶行之下直接开始，
+ * 不再自绘一条 editorTopBar，写作 / 预览两态都没有第二排按钮。 */
+
+/* 写作态给「寄出这封信」留同尺寸空位：右段整组是右对齐的，
+ * 少一个 88px 按钮会让前面三个控件整体左移 94px（实测 1017 → 923）。
+ * 占位用同字号同内边距的不可见文本撑出等宽盒子，不用写死像素。 */
+.sendSlot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--top-control-size);
+  padding: 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
   flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--top-control-gap);
-  min-height: var(--top-band-h);
-  margin-top: var(--top-band-offset);
-  padding: 0 12px 0 14px;
-  box-sizing: border-box;
-  background: var(--notes-paper-bg);
-}
-
-.editorTopStart {
-  display: flex;
-  align-items: center;
-  gap: var(--top-control-gap);
-  min-width: 0;
-}
-
-/* 写作/预览紧跟「格式」；右侧空位留给浮层窗口控件，不把 tabs 推到最右 */
-.editorTopBar > [role='tablist'] {
-  margin-left: 0;
+  visibility: hidden;
 }
 
 .sendButton {
@@ -926,7 +908,9 @@
   min-width: 0;
   min-height: 0;
   height: 100%;
-  padding: 0 var(--space-4) 0 0;
+  /* 顶行让给窗口标题栏那排浮动控件（行带起点 + 行带高），
+   * 正文从行带下沿开始，与左 / 中栏顶行同底，不被浮层压住。 */
+  padding: calc(var(--top-band-offset) + var(--top-band-h)) var(--space-4) 0 0;
   background: var(--notes-paper-bg);
 }
 
@@ -1035,7 +1019,7 @@
   min-height: 24px;
   padding: 0 12px;
   box-sizing: border-box;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--notes-statusbar-bg);
   color: var(--notes-statusbar-ink);
   font-size: 11px;
@@ -1101,7 +1085,7 @@
   flex-direction: column;
   margin: 10px 6px 10px 10px;
   border: 1px solid var(--notes-capsule-border);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--notes-capsule-bg);
   -webkit-backdrop-filter: blur(40px) saturate(180%);
   backdrop-filter: blur(40px) saturate(180%);
@@ -1160,7 +1144,7 @@
   height: 32px;
   padding: 0 10px;
   border: 1px solid var(--notes-hairline);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--notes-capsule-bg);
   color: var(--notes-ink);
   font-size: 13px;
@@ -1238,7 +1222,7 @@
   height: 32px;
   padding: 0 8px;
   border: 1px solid var(--notes-hairline);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--notes-capsule-bg);
   color: var(--notes-ink);
   font-size: 13px;
@@ -1291,7 +1275,7 @@
   outline: 2px solid var(--notes-accent-ink);
   outline-offset: 2px;
   box-shadow: none;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 
 .paperGrid {
@@ -1308,7 +1292,7 @@
   gap: 2px;
   padding: 3px 2px;
   border: 1px solid var(--notes-hairline);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--notes-capsule-bg);
   cursor: pointer;
 }
@@ -1327,7 +1311,7 @@
   height: 22px;
   border-style: solid;
   border-width: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background-repeat: repeat;
 }
 
@@ -1380,7 +1364,7 @@
   min-width: 44px;
   padding: 4px 8px;
   border: 1px solid var(--notes-hairline);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--notes-capsule-bg);
   color: var(--notes-ink);
   font-size: 12px;

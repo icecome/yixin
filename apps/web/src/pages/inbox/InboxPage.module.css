@@ -136,7 +136,7 @@
   padding: 2px var(--space-2);
   border-radius: var(--radius-pill);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: var(--font-size-xs);
   font-weight: 700;
 }

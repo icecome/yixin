@@ -1,5 +1,5 @@
 /*
- * 应用窗口样式（对齐 Apple HIG：28px 圆角、真实玻璃标题栏、三键、四级投影）。
+ * 应用窗口样式（对齐 Apple HIG：中圆角 --radius-window、真实玻璃标题栏、三键、四级投影）。
  *
  * 约束来源：
  * - 03-视觉规范 §3：框架层（标题栏）用半透明底 + 受控 backdrop-filter，
@@ -14,7 +14,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-radius: 28px;
+  border-radius: var(--radius-window);
   background: var(--bg-surface);
   border: 1px solid var(--border);
   /* 未激活：pop 阴影 + 内描边高光，让玻璃边缘在壁纸上可读 */
@@ -192,7 +192,7 @@
   flex: 0 0 auto;
 }
 
-/* 三键与页面按钮同一规格（28px 方块 / 8px 圆角 / 16px 图标）：
+/* 三键与页面按钮同一规格（28px 方块 / --top-control-radius 圆角 / 16px 图标）：
  * 原先 44px 方块 + 20px 图标，与写信页顶行里的 28px 按钮并排时高出一截。
  * 命中区用伪元素向外扩 3px（相邻 gap 8px，不相交），视觉仍是 28px。 */
 .control {

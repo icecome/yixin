@@ -15,7 +15,7 @@
 .svg {
   width: 28px;
   height: 28px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* 无图标时的字母回退，与 tile 同色系保证对比度 */

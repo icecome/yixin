@@ -35,7 +35,7 @@
 
 /* 矢量路径由 PanelIcon 渲染，尺寸在 PanelIcon.module.css 里定义；此处只兜底颜色 */
 .iconTile svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .icon:hover .iconTile {

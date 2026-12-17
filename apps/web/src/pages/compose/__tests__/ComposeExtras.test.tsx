@@ -647,24 +647,22 @@ describe('写信页 · 标题栏工具条与信头语义', () => {
     expect(screen.getByRole('button', { name: '收起收件人文件夹' })).toBeTruthy();
     // 旧格式浮层触发按钮已移除（现在的「格式」是唯一入口，名称不再是「格式 ⌄」）
     expect(screen.getAllByRole('button', { name: '格式' })).toHaveLength(1);
-    // 三栏（form）内除了草稿卡 / 文件夹卡这两个列表项按钮与自绘顶栏，
-    // 不再有任何操作按钮。弹出面板在 DOM 中已收起。
+    // 工具条挂在窗口标题栏右段：新建 → 格式 → 写作 / 预览，全页只此一份
+    const topbar = document.querySelector(
+      'header [data-window-slot="trailing"] [data-compose-topbar]',
+    ) as HTMLElement;
+    expect(topbar).not.toBeNull();
+    expect(document.querySelectorAll('[data-compose-topbar]')).toHaveLength(1);
+    expect(topbar.querySelector('button[aria-label="新建便签"]')).toBeTruthy();
+    expect(topbar.querySelector('button[aria-label="格式"]')).toBeTruthy();
+    expect(topbar.querySelector('[role="tablist"]')).toBeTruthy();
+
+    // 三栏（form）内除了草稿卡 / 文件夹卡这两个列表项按钮，
+    // 不再有任何操作按钮 —— 顶栏控件已整体移出正文区。
     const form = document.querySelector('[data-notes-page] form') as HTMLFormElement;
-    const titleBarActions = document.querySelector('[class*="windowActions"]');
-    // 编辑区顶部标题条：新建 → 格式 → 写作 / 预览（是这一条，不是窗口标题栏）
-    const editorTop = form.querySelector('[data-compose-topbar]') as HTMLElement;
-    expect(editorTop).not.toBeNull();
-    expect(editorTop.querySelector('button[aria-label="新建便签"]')).toBeTruthy();
-    expect(editorTop.querySelector('button[aria-label="格式"]')).toBeTruthy();
-    expect(editorTop.querySelector('[role="tablist"]')).toBeTruthy();
-    const insideColumns = Array.from(form.querySelectorAll('button')).filter(
-      (node) =>
-        (titleBarActions === null || !titleBarActions.contains(node)) &&
-        !editorTop.contains(node),
-    );
+    const insideColumns = Array.from(form.querySelectorAll('button'));
     // 编辑器自带的格式导轨 .toolbar（稿格里已隐藏）不是页面按钮，测试环境不跑 CSS 布局，
     // 但它在 DOM 里仍然是 toolbar 角色；这里只看非格式、非列表卡的其它按钮
-    // 左栏卡片里的折叠按钮（aside.navSide）按设计要求放在卡片内，不算三栏内容按钮
     const navSide = form.querySelector('aside[aria-label="收件人文件夹"]') as HTMLElement;
     const nonCard = insideColumns.filter(
       (node) =>

@@ -22,7 +22,7 @@
   margin: 0 auto var(--space-4);
   border-radius: var(--radius-pill);
   background: var(--bg-subtle);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .icon svg {
@@ -52,7 +52,7 @@
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .stampLabel {

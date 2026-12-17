@@ -2,7 +2,8 @@
  *
  * 视觉口径（已确认）：
  * - 中性石墨灰阶为表面与文字底色（无蓝 / 绿 / 红倾向）
- * - 强调色：系统蓝（Apple HIG 动态系统色 Blue，起点 #007aff / 暗色 #0a84ff）
+ * - 强调色：写信橙（#f6bc00 / 暗色 #f2c230），与写信页 --notes-accent 同源；
+ *   填充配深色字，文字用途走 --accent-text
  * - 品牌标识色是紫檀（--brand-plum：#6d4c7d / 暗色 #c9ade0），仅用于字标等非交互场景
  * - 语义色（绿 / 黄 / 红）只作状态，不作强调
  *
@@ -41,15 +42,20 @@
   /* 卡片 / 分隔线，3.64:1 on surface（原 #d6d6d6 = 1.45，卡片边界几乎不可见） */
   --border-soft: #868686;
 
-  /* ═══ 强调（系统蓝，起点值）═══
-   * 交互主色跟随 Apple HIG 动态系统色 Blue；精确值以官方 UI Kit 核对后再锁定。
+  /* ═══ 强调（写信橙）═══
+   * 主色取写信页的橙（--notes-accent），全站与写信页同源，不再另设一套蓝。
+   * 橙的明度高：作填充 + 深色字（--accent-ink）时 9.81:1；
+   * 直接当文字色在白底上只有 1.73:1，文字用途一律走 --accent-text（6.38:1，与写信页 --notes-accent-ink 同值）。
    * 原紫檀保留为品牌标识色 --brand-plum，仅用于字标等非交互场景。
    */
-  --accent: #007aff;
-  --accent-hover: #0062cc;
-  --accent-active: #004999;
-  --accent-ink: #ffffff;
-  --accent-soft: #e5f1ff;
+  --accent: #f6bc00;
+  --accent-hover: #e8ac00;
+  --accent-active: #d99a00;
+  --accent-ink: #1c1c1e;
+  --accent-soft: rgba(246, 188, 0, 0.18);
+  /* 文字 / 图标用的深橙：与 --accent 同色相压暗，保证 ≥4.5:1 */
+  --accent-text: #7a5a00;
+  --accent-text-hover: #5f4600;
   --brand-plum: #6d4c7d;
 
   /* ═══ 语义（仅状态，不作强调）═══ */
@@ -61,7 +67,7 @@
   --state-error-soft: #fcecea;
 
   /* ═══ 焦点与遮罩 ═══ */
-  --focus-ring: #007aff;
+  --focus-ring: #b07800;
   --scrim: rgba(26, 26, 26, 0.48);
 
   /* ═══ 纹理（信纸格线）═══ */
@@ -94,10 +100,14 @@
   --shadow-raised: var(--shadow-lift);
   --shadow-modal: var(--shadow-pop);
 
-  /* ═══ 形状 ═══ */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  /* ═══ 形状（中圆角档）═══
+   * 三档整体下压一档：8/12/16 → 6/10/14。窗口与浮层用 --radius-window，
+   * 单控件用 --top-control-radius（6），行内小标签用 --radius-xs（4）。 */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-window: 20px;
   --radius-pill: 999px;
 
   /* ═══ 间距（4pt 基准）═══ */
@@ -129,7 +139,7 @@
   /* 折叠按钮（左段）到窗口左缘的距离：与左栏卡片的内边距对齐 */
   --top-leading-left: 21px;
   --top-control-size: 28px;
-  --top-control-radius: 8px;
+  --top-control-radius: 6px;
   --top-control-gap: 8px;
   --top-icon-size: 16px;
   --top-icon-stroke: 1.7;
@@ -367,11 +377,13 @@ html[data-theme='dark'] {
   /* 信纸衬底：深色下用更暗的底，衬托纸面 */
   --paper-mat: #131211;
 
-  --accent: #0a84ff;
-  --accent-hover: #3a9bff;
-  --accent-active: #66b3ff;
-  --accent-ink: #001426;
-  --accent-soft: #10243a;
+  --accent: #f2c230;
+  --accent-hover: #f8d04e;
+  --accent-active: #d9a81a;
+  --accent-ink: #1c1c1e;
+  --accent-soft: rgba(242, 194, 48, 0.2);
+  --accent-text: #f2c230;
+  --accent-text-hover: #f8d04e;
   --brand-plum: #c9ade0;
 
   --state-ok: #7dd7a3;
@@ -381,7 +393,7 @@ html[data-theme='dark'] {
   --state-error: #ff9e9e;
   --state-error-soft: #3a1b1b;
 
-  --focus-ring: #0a84ff;
+  --focus-ring: #f2c230;
   --scrim: rgba(0, 0, 0, 0.64);
 
   --grid-line: rgba(245, 245, 245, 0.05);

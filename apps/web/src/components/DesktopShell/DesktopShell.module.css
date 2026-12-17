@@ -68,7 +68,7 @@
   flex-direction: column;
   align-items: center;
   padding: var(--space-4) 0;
-  border-radius: 28px;
+  border-radius: var(--radius-window);
   background: var(--glass-chrome);
   border: 0.5px solid var(--glass-rim);
   box-shadow: var(--shadow-pop);
@@ -206,7 +206,7 @@
   width: 100%;
 }
 
-/* 运行中：图标下方一个 6px 蓝点。命中区由 .railButton 提供 44×44，不在这里改尺寸。
+/* 运行中：图标下方一个 6px 橙点（--accent）。命中区由 .railButton 提供 44×44，不在这里改尺寸。
  * 状态不只靠颜色：active 实心、minimized 空心环，颜色外仍有形状差异。 */
 .railWindows [data-open-window] {
   position: relative;

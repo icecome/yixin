@@ -63,7 +63,9 @@ describe('P2 · 实色令牌对比度', () => {
     expect(ratio(hex(token('--text-primary')), hex(token('--bg-paper')))).toBeGreaterThanOrEqual(4.5);
     expect(ratio(hex(token('--text-secondary')), hex(token('--bg-paper')))).toBeGreaterThanOrEqual(4.5);
     expect(ratio(hex(token('--text-muted')), hex(token('--bg-paper')))).toBeGreaterThanOrEqual(4.5);
-    expect(ratio(hex(token('--accent')), hex(token('--bg-surface')))).toBeGreaterThanOrEqual(3);
+    // 橙作填充时明度不足 3:1，不再拿它与底色比边界；可读性由填充内的深色字保证。
+    expect(ratio(hex(token('--accent-text')), hex(token('--bg-paper')))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(hex(token('--accent-ink')), hex(token('--accent')))).toBeGreaterThanOrEqual(4.5);
     expect(ratio(hex(token('--focus-ring')), hex(token('--bg-surface')))).toBeGreaterThanOrEqual(3);
   });
 

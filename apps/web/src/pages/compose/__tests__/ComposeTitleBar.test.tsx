@@ -79,7 +79,7 @@ describe('写信页 · 窗口标题栏的写作 / 预览切换', () => {
     expect(writeBody.hidden).toBe(false);
   });
 
-  it('写作态：折叠按钮在窗口顶部左段、编辑区顶行有 新建→格式→写作/预览；预览态顶部右段有 写作/预览 + 寄出', async () => {
+  it('写作态与预览态：新建 → 格式 → 写作/预览 始终在窗口标题栏右段同一位置，预览态只在末位多一个寄出', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({}), { status: 200 })),
@@ -100,25 +100,29 @@ describe('写信页 · 窗口标题栏的写作 / 预览切换', () => {
     expect(screen.getAllByRole('button', { name: '收起收件人文件夹' })).toHaveLength(1);
     expect(navSide.querySelector('button[aria-label="收起收件人文件夹"]')).toBeNull();
 
-    // 写区顶部标题条（中栏右侧、正文列上方）：新建 → 格式 → 写作/预览
-    const top = container.querySelector('[data-compose-topbar]') as HTMLElement;
-    expect(top).not.toBeNull();
-    const labels = Array.from(top.querySelectorAll('button')).map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim());
-    expect(labels).toEqual(['新建便签', '格式', '写作', '预览']);
+    const readLabels = (node: Element): string[] =>
+      Array.from(node.querySelectorAll('button')).map((b) =>
+        (b.getAttribute('aria-label') ?? b.textContent ?? '').trim(),
+      );
 
-    // 写作态窗口标题栏右段本就没有按钮（没有重复的新建/格式）
-    const titled = document.querySelector('[class*="titleBar"]') as HTMLElement;
-    const actionsWrite = titled.querySelector('[class*="actions"]') as HTMLElement;
-    expect(actionsWrite.querySelectorAll('button')).toHaveLength(0);
+    // 写作态：工具条挂在窗口标题栏右段（全页只此一处，正文列里不再有第二份）
+    const topbar = document.querySelector(
+      'header [data-window-slot="trailing"] [data-compose-topbar]',
+    ) as HTMLElement;
+    expect(topbar).not.toBeNull();
+    expect(container.querySelectorAll('[data-compose-topbar]')).toHaveLength(1);
+    expect(readLabels(topbar)).toEqual(['新建便签', '格式', '写作', '预览']);
+    // 正文列里没有重复的新建 / 格式 / tab
+    const editorColumn = container.querySelector('[class*="editorColumn"]') as HTMLElement;
+    expect(editorColumn.querySelectorAll('button')).toHaveLength(0);
 
-    // 预览态：窗口标题栏右段 = 写作/预览 + 寄出（寄出在最右）
+    // 预览态：同一容器、同一前四项顺序，寄出追加在末位 —— 前面三个控件不挪位
     await act(async () => {
       fireEvent.click(screen.getByRole('tab', { name: '预览' }));
     });
-    const actionsPreview = titled.querySelector('[class*="actions"]') as HTMLElement;
-    const previewLabels = Array.from(actionsPreview.querySelectorAll('button')).map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim());
+    const previewLabels = readLabels(topbar);
+    expect(previewLabels.slice(0, 4)).toEqual(['新建便签', '格式', '写作', '预览']);
     expect(previewLabels.slice(-1)).toEqual(['寄出这封信']);
-    expect(previewLabels).toContain('写作');
-    expect(previewLabels).toContain('预览');
+    expect(container.querySelectorAll('[data-compose-topbar]')).toHaveLength(1);
   });
 });

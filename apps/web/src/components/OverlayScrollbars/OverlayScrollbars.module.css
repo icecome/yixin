@@ -7,6 +7,7 @@
   right: 0;
   z-index: 6;
   width: 3px;
+  /* 3px 宽的自绘轨道：圆角取 2px（≈半宽），用 --radius-xs 会超过半宽被浏览器夹成 1.5px */
   border-radius: 2px;
   background: transparent;
   touch-action: none;

@@ -755,17 +755,23 @@ export function ComposePage() {
       </button>
     ) : null;
 
-  // 窗口顶部右段动作：
-  // - 写作态：空（新建 / 格式 / 写作·预览 在编辑区顶部标题条里）
-  // - 预览态：写作/预览 tab + 寄出（右对齐）
-  const windowActions =
-    mode === 'preview' ? (
-      <div className={`${styles.windowActions} ${styles.windowActionsPreview}`}>
-        <span className={styles.actionsSpacer} />
-        {modeTabs}
-        {sendButton}
-      </div>
-    ) : null;
+  // 窗口顶部右段动作：新建 → 格式 → 写作/预览，两态同一容器、同一顺序，
+  // 切换模式时这三个控件位置不动；寄出只在预览态出现，写作态留同宽占位，
+  // 否则右对齐的整组会因多出一个按钮整体左移（实测横跳 94px）。
+  const sendSlotOrButton = sendButton ?? (
+    <span className={styles.sendSlot} aria-hidden="true">
+      寄出这封信
+    </span>
+  );
+
+  const windowActions = (
+    <div className={styles.windowActions} data-compose-topbar>
+      {newNoteButton}
+      {toolbarSlot}
+      {modeTabs}
+      {sendSlotOrButton}
+    </div>
+  );
 
   // 窗口顶部左段：折叠按钮常驻最左。
   // 折叠 / 展开只换 aria 状态与图标，节点与槽位都不变，因此按钮不会跟着栏宽或
@@ -820,17 +826,16 @@ export function ComposePage() {
     <div className={styles.page} data-notes-page ref={pageRef}>
 
       {/* 无窗口壳时的兜底：页内不挂 AppWindow 顶部行，页内按同一顺序自绘一条
-          （左段折叠常驻 + 预览态的 写作/预览 与寄出），保证直接渲染时入口不丢。 */}
+          （折叠常驻最左 + 新建 → 格式 → 写作/预览 + 寄出），与标题栏那份同序，
+          保证直接渲染时入口不丢、切换模式时位置也不变。 */}
       {tabsHosted ? null : (
-        <div className={styles.fallbackBar}>
+        <div className={styles.fallbackBar} data-compose-topbar>
           {leftColumnToggle}
           <span className={styles.actionsSpacer} />
-          {mode === 'preview' ? (
-            <>
-              {modeTabs}
-              {sendButton}
-            </>
-          ) : null}
+          {newNoteButton}
+          {toolbarSlot}
+          {modeTabs}
+          {sendSlotOrButton}
         </div>
       )}
 
@@ -905,16 +910,8 @@ export function ComposePage() {
           </section>
 
           <div className={styles.editorColumn}>
-            {/* 编辑区顶部标题条：按中栏分界线左对齐（新建 → 格式），写作/预览切右端 */}
-            {(
-              <div className={styles.editorTopBar} data-compose-topbar>
-                <div className={styles.editorTopStart}>
-                  {newNoteButton}
-                  {toolbarSlot}
-                </div>
-                {modeTabs}
-              </div>
-            )}
+            {/* 编辑区不再自绘顶行：新建 / 格式 / 写作·预览 统一在窗口标题栏，
+                写作与预览两态位置一致，正文列从窗口顶行之下直接开始 */}
             <WritingRoom
               key={editorEpoch}
               onChange={handleEditorChange}
